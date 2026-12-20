@@ -1,13 +1,17 @@
 {
   "expo": {
-    "name": "Untitled",
+    "name": "Featness",
     "slug": "p7e657c756264493691111648f9aa095f",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "scheme": "p7e657c756264493691111648f9aa095f",
-    "platforms": ["ios", "android", "web"],
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
     "ios": {
       "supportsTablet": false,
       "requireFullScreen": true,
@@ -24,7 +28,9 @@
       "expo-status-bar",
       "expo-web-browser",
       "expo-image",
-      "expo-font"
+      "expo-font",
+      "expo-sqlite",
+      "expo-sharing"
     ],
     "android": {
       "package": "app.p7e657c756264493691111648f9aa095f"

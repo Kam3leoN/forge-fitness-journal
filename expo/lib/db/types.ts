@@ -1,0 +1,145 @@
+export interface Exercise {
+  id: string;
+  name: string;
+  kind: "machine" | "libre";
+  muscle: string;
+  repMin: number;
+  repMax: number;
+  incrementKg: number;
+  /** Repos de base en secondes ; 0 = automatique selon les répétitions. */
+  restSec: number;
+  // Réglages de machine
+  seat: string;
+  backrest: string;
+  grip: string;
+  range: string;
+  machineNotes: string;
+  // Observations corporelles
+  pain: number;
+  mobility: number;
+  bodyNotes: string;
+}
+
+export interface Session {
+  id: string;
+  /** Horodatages ISO. */
+  startedAt: string;
+  endedAt: string | null;
+  note: string;
+}
+
+export interface SetRow {
+  id: string;
+  sessionId: string;
+  exerciseId: string;
+  reps: number;
+  weightKg: number;
+  doneAt: string;
+  /** Repos pris avant cette série, en secondes (0 pour la première). */
+  restSec: number;
+}
+
+export interface BodyEntry {
+  id: string;
+  date: string;
+  weightKg: number | null;
+  neckCm: number | null;
+  chestCm: number | null;
+  armCm: number | null;
+  forearmCm: number | null;
+  wristCm: number | null;
+  waistCm: number | null;
+  hipsCm: number | null;
+  thighCm: number | null;
+  calfCm: number | null;
+}
+
+export interface SleepEntry {
+  id: string;
+  /** Jour du lever. */
+  date: string;
+  bedTime: string;
+  wakeTime: string;
+  totalMin: number;
+}
+
+export interface RecoveryEntry {
+  id: string;
+  date: string;
+  kind: "recuperation" | "decompression";
+  activity: string;
+  durationMin: number;
+  soreness: number;
+  energy: number;
+  note: string;
+}
+
+export interface Snapshot {
+  id: string;
+  createdAt: string;
+  payload: string;
+}
+
+export interface Setting {
+  id: string;
+  value: string;
+}
+
+export interface Data {
+  exercises: Exercise[];
+  sessions: Session[];
+  sets: SetRow[];
+  body: BodyEntry[];
+  sleep: SleepEntry[];
+  recovery: RecoveryEntry[];
+  snapshots: Snapshot[];
+  settings: Setting[];
+}
+
+export type TableName = keyof Data;
+
+export const emptyData = (): Data => ({
+  exercises: [],
+  sessions: [],
+  sets: [],
+  body: [],
+  sleep: [],
+  recovery: [],
+  snapshots: [],
+  settings: [],
+});
+
+type ColumnType = "TEXT" | "REAL" | "INTEGER";
+
+/** Colonnes SQLite de chaque table ; `id` est toujours la clé primaire. */
+export const SCHEMA: { [T in TableName]: Record<keyof Data[T][number] & string, ColumnType> } = {
+  exercises: {
+    id: "TEXT", name: "TEXT", kind: "TEXT", muscle: "TEXT", repMin: "INTEGER", repMax: "INTEGER", incrementKg: "REAL",
+    restSec: "INTEGER", seat: "TEXT", backrest: "TEXT", grip: "TEXT", range: "TEXT", machineNotes: "TEXT",
+    pain: "INTEGER", mobility: "INTEGER", bodyNotes: "TEXT",
+  },
+  sessions: { id: "TEXT", startedAt: "TEXT", endedAt: "TEXT", note: "TEXT" },
+  sets: { id: "TEXT", sessionId: "TEXT", exerciseId: "TEXT", reps: "INTEGER", weightKg: "REAL", doneAt: "TEXT", restSec: "INTEGER" },
+  body: {
+    id: "TEXT", date: "TEXT", weightKg: "REAL", neckCm: "REAL", chestCm: "REAL", armCm: "REAL", forearmCm: "REAL",
+    wristCm: "REAL", waistCm: "REAL", hipsCm: "REAL", thighCm: "REAL", calfCm: "REAL",
+  },
+  sleep: { id: "TEXT", date: "TEXT", bedTime: "TEXT", wakeTime: "TEXT", totalMin: "INTEGER" },
+  recovery: {
+    id: "TEXT", date: "TEXT", kind: "TEXT", activity: "TEXT", durationMin: "INTEGER", soreness: "INTEGER",
+    energy: "INTEGER", note: "TEXT",
+  },
+  snapshots: { id: "TEXT", createdAt: "TEXT", payload: "TEXT" },
+  settings: { id: "TEXT", value: "TEXT" },
+};
+
+export const TABLES = Object.keys(SCHEMA) as TableName[];
+
+export interface Driver {
+  /** "sqlite" sur le téléphone ; "provisoire" quand SQLite n'est pas disponible (aperçu). */
+  kind: "sqlite" | "provisoire";
+  load(): Promise<Data>;
+  put<T extends TableName>(table: T, row: Data[T][number]): Promise<void>;
+  remove(table: TableName, id: string): Promise<void>;
+  replace(data: Data): Promise<void>;
+}

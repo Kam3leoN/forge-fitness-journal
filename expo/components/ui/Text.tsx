@@ -8,11 +8,13 @@ interface TextProps extends RNTextProps {
 
 const variantStyles = {
   default: "text-base text-foreground",
-  title: "text-2xl font-bold text-foreground",
-  subtitle: "text-lg font-semibold text-foreground",
+  title: "text-2xl text-foreground",
+  subtitle: "text-lg text-foreground",
   caption: "text-sm text-muted-foreground",
 };
 
-export function Text({ variant = "default", className, ...props }: TextProps) {
-  return <RNText className={cn(variantStyles[variant], className)} {...props} />;
+const families = { default: "GoogleSansFlex_400Regular", title: "GoogleSansFlex_700Bold", subtitle: "GoogleSansFlex_600SemiBold", caption: "GoogleSansFlex_400Regular" };
+
+export function Text({ variant = "default", className, style, ...props }: TextProps) {
+  return <RNText className={cn(variantStyles[variant], className)} style={[{ fontFamily: families[variant] }, style]} {...props} />;
 }
