@@ -4,6 +4,9 @@ import { type Data, type Driver, emptyData, type TableName } from "./types";
 
 const KEY = "featness-data-v1";
 
+/** Vide le stockage de remplacement, une fois ses données passées dans SQLite. */
+export const clearFallback = () => AsyncStorage.removeItem(KEY);
+
 /** Stockage de remplacement quand SQLite n'existe pas (aperçu dans le navigateur). */
 export function fallbackDriver(): Driver {
   let data = emptyData();

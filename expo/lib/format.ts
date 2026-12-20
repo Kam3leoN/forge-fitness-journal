@@ -35,3 +35,17 @@ export function fromDayKey(key: string): Date {
   const [y, m, d] = key.split("-").map(Number);
   return new Date(y, m - 1, d);
 }
+
+const MONTHS_LONG = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
+
+/** « décembre 2026 » */
+export const monthLabel = (d: Date) => `${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
+
+/** 34 → « 34 min », 64 → « 1 h 04 ». */
+export function minutesLabel(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+}
+
+/** 3 377,5 kg → « 3,4 t ». */
+export const tonnes = (kg: number) => `${num(Math.round(kg / 100) / 10)} t`;

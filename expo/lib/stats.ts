@@ -102,3 +102,59 @@ export function exercisesByUse(data: Pick<Data, "sets" | "exercises">): Exercise
   for (const s of data.sets) count.set(s.exerciseId, (count.get(s.exerciseId) ?? 0) + 1);
   return [...data.exercises].sort((a, b) => (count.get(b.id) ?? 0) - (count.get(a.id) ?? 0) || a.name.localeCompare(b.name));
 }
+
+export type HistoryItem =
+  | { type: "month"; key: string; date: Date; count: number; kg: number }
+  | { type: "session"; key: string; session: Session; kg: number; minutes: number; setCount: number; muscles: string[]; names: string[] };
+
+/** Les séances terminées, de la plus récente à la plus ancienne, chaque mois précédé de son total. */
+export function historyItems(data: Pick<Data, "sets" | "sessions" | "exercises">, now: Date): HistoryItem[] {
+  const done = data.sessions.filter((s) => s.endedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const out: HistoryItem[] = [];
+  let month: Extract<HistoryItem, { type: "month" }> | null = null;
+  for (const session of done) {
+    const start = new Date(session.startedAt);
+    const key = `${start.getFullYear()}-${start.getMonth()}`;
+    if (!month || month.key !== key) {
+      month = { type: "month", key, date: start, count: 0, kg: 0 };
+      out.push(month);
+    }
+    const stats = sessionStats(data, session, now);
+    const exercises = [...new Set(stats.sets.map((s) => s.exerciseId))].map((id) => data.exercises.find((e) => e.id === id));
+    month.count += 1;
+    month.kg += stats.tonnageKg;
+    out.push({
+      type: "session",
+      key: session.id,
+      session,
+      kg: stats.tonnageKg,
+      minutes: stats.minutes,
+      setCount: stats.sets.length,
+      muscles: [...new Set(exercises.map((e) => e?.muscle ?? "").filter(Boolean))],
+      names: exercises.map((e) => e?.name ?? "Exercice"),
+    });
+  }
+  return out;
+}
+
+/** La série la plus lourde d'un exercice, lue dans ses records. */
+export function heaviestSet(records: Records): { weightKg: number; reps: number } | null {
+  let best: { weightKg: number; reps: number } | null = null;
+  for (const [reps, row] of Object.entries(records.bestByReps)) {
+    if (!best || row.weightKg > best.weightKg || (row.weightKg === best.weightKg && Number(reps) > best.reps)) {
+      best = { weightKg: row.weightKg, reps: Number(reps) };
+    }
+  }
+  return best;
+}
+
+/** Le meilleur 1RM estimé de chaque séance où l'exercice a été fait, dans l'ordre du temps. */
+export function oneRmTrend(data: Pick<Data, "sets" | "sessions">, exerciseId: string): { startedAt: string; value: number }[] {
+  return exerciseHistory(data, exerciseId).map((h) => ({ startedAt: h.startedAt, value: computeRecords([h]).best1RM }));
+}
+
+/** L'ordre des exercices d'une séance : ceux déjà faits, puis ceux ajoutés à la main, sans jamais changer de place. */
+export function sessionOrder(sets: SetRow[], added: string[]): string[] {
+  const done = [...new Set(sets.map((s) => s.exerciseId))].filter((id) => !added.includes(id));
+  return [...done, ...added];
+}

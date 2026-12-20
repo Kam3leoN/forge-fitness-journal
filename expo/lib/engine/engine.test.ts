@@ -4,6 +4,7 @@ import { toCSV } from "./exportData";
 import { nextOverload } from "./overload";
 import { bestTonnageAtReps, computeRecords, density, detectNewRecords, estimate1RM, tonnage } from "./pr";
 import { adaptiveRest } from "./rest";
+import { historyItems, sessionOrder } from "../stats";
 import { nextOccurrence, sleepDuration, suggestNextSession, usualSlots } from "./time";
 
 describe("moteur de PR", () => {
@@ -124,5 +125,34 @@ describe("export CSV", () => {
     expect(toCSV([{ a: "x,y", b: 'dit "ok"', c: null }, { a: 1, b: "l1\nl2", c: 2.5 }])).toBe(
       'a,b,c\n"x,y","dit ""ok""",\n1,"l1\nl2",2.5\n',
     );
+  });
+});
+
+describe("historique", () => {
+  const exercises = [{ id: "a", name: "Squat", muscle: "Cuisses" }, { id: "b", name: "Presse", muscle: "Cuisses" }] as never;
+  const set = (id: string, sessionId: string, exerciseId: string, doneAt: string) => ({ id, sessionId, exerciseId, reps: 10, weightKg: 100, doneAt, restSec: 0 });
+  test("total par mois, séances en cours exclues", () => {
+    const sessions = [
+      { id: "s1", startedAt: "2026-11-10T18:00:00.000Z", endedAt: "2026-11-10T19:00:00.000Z", note: "" },
+      { id: "s2", startedAt: "2026-12-02T18:00:00.000Z", endedAt: "2026-12-02T18:30:00.000Z", note: "" },
+      { id: "s3", startedAt: "2026-12-04T18:00:00.000Z", endedAt: "2026-12-04T18:30:00.000Z", note: "" },
+      { id: "s4", startedAt: "2026-12-06T18:00:00.000Z", endedAt: null, note: "" },
+    ];
+    const sets = [
+      set("1", "s1", "a", "2026-11-10T18:10:00.000Z"),
+      set("2", "s2", "a", "2026-12-02T18:10:00.000Z"),
+      set("3", "s3", "a", "2026-12-04T18:10:00.000Z"),
+      set("4", "s3", "b", "2026-12-04T18:15:00.000Z"),
+      set("5", "s4", "a", "2026-12-06T18:10:00.000Z"),
+    ];
+    const items = historyItems({ sessions, sets, exercises }, new Date("2026-12-20T12:00:00.000Z"));
+    expect(items.map((i) => i.key)).toEqual(["2026-11", "s3", "s2", "2026-10", "s1"]);
+    expect(items[0]).toMatchObject({ type: "month", count: 2, kg: 3000 });
+    expect(items[1]).toMatchObject({ kg: 2000, setCount: 2, minutes: 30, muscles: ["Cuisses"], names: ["Squat", "Presse"] });
+    expect(items[3]).toMatchObject({ count: 1, kg: 1000 });
+  });
+  test("un exercice garde sa place quand on y note une série", () => {
+    const sets = [set("1", "s", "a", "t1"), set("2", "s", "c", "t2")];
+    expect(sessionOrder(sets, ["b", "c"])).toEqual(["a", "b", "c"]);
   });
 });
