@@ -70,35 +70,103 @@ export function Pill({ label, onPress, variant = "filled", size = "md", icon, di
       }}
       className={cn(
         "flex-row items-center justify-center gap-stack rounded-full px-6",
-        size === "lg" ? "min-h-[64px]" : "min-h-[48px]",
+        size === "lg" ? "min-h-[64px]" : "min-h-[52px]",
         pillFill[variant],
         disabled && "opacity-40",
         className,
       )}
     >
       {icon ? <Icon {...icon} size={size === "lg" ? 24 : 20} color={tint} /> : null}
-      <T w="sb" className={cn(size === "lg" ? "text-[20px] leading-[26px]" : "text-[15px] leading-[20px]", pillText[variant])}>
+      <T w="b" className={cn(size === "lg" ? "text-[20px] leading-[26px]" : "text-[17px] leading-[22px]", pillText[variant])}>
         {label}
       </T>
     </Pressable>
   );
 }
 
-export function IconBtn({ sf, md, label, onPress, tone = "muted" }: { sf: SFSymbol; md: AndroidSymbol; label: string; onPress: () => void; tone?: "muted" | "tonal" | "plain" }) {
+type IconTone = "muted" | "tonal" | "plain" | "filled" | "onPrimary";
+
+/** Bouton d'icône : un grand carré arrondi, facile à toucher entre deux séries. */
+export function IconBtn({ sf, md, label, onPress, tone = "muted", disabled }: { sf: SFSymbol; md: AndroidSymbol; label: string; onPress: () => void; tone?: IconTone; disabled?: boolean }) {
   const c = useThemeColors();
+  const tint = { muted: c.foreground, tonal: c.secondaryForeground, plain: c.mutedForeground, filled: c.primaryForeground, onPrimary: c.primary }[tone];
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={onPress}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={() => {
+        tick();
+        onPress();
+      }}
       className={cn(
-        "h-[48px] w-[48px] items-center justify-center rounded-full active:opacity-70",
-        tone === "muted" && "bg-muted",
+        "h-[52px] w-[52px] items-center justify-center rounded-[18px] active:opacity-70",
+        tone === "muted" && "bg-card",
         tone === "tonal" && "bg-secondary",
+        tone === "filled" && "bg-primary",
+        tone === "onPrimary" && "bg-primary-foreground",
+        disabled && "opacity-40",
       )}
     >
-      <Icon sf={sf} md={md} size={22} color={tone === "tonal" ? c.secondaryForeground : c.foreground} />
+      <Icon sf={sf} md={md} size={24} color={tint} />
     </Pressable>
+  );
+}
+
+/** Petit titre en capitales au-dessus d'un bloc. */
+export function Eyebrow({ children, className }: { children: string; className?: string }) {
+  return (
+    <T w="b" className={cn("text-[13px] uppercase leading-[18px] text-muted-foreground", className)} style={{ letterSpacing: 0.8 }}>
+      {children}
+    </T>
+  );
+}
+
+/** En-tête d'un onglet : sa pastille, son petit titre, son grand titre et son action. */
+export function PageHeader({ icon, eyebrow, title, action }: { icon: { sf: SFSymbol; md: AndroidSymbol }; eyebrow: string; title: string; action?: ReactNode }) {
+  const c = useThemeColors();
+  return (
+    <View className="mb-inset min-h-[64px] flex-row items-center gap-item">
+      <View className="h-[56px] w-[56px] items-center justify-center rounded-full bg-card">
+        <Icon {...icon} size={26} color={c.primary} />
+      </View>
+      <View className="flex-1">
+        <Eyebrow className="text-primary">{eyebrow}</Eyebrow>
+        <T w="x" accessibilityRole="header" numberOfLines={1} className="text-[34px] uppercase leading-[40px]" style={{ letterSpacing: -0.5 }}>
+          {title}
+        </T>
+      </View>
+      {action}
+    </View>
+  );
+}
+
+/** Une carte : la surface tonale aux grands coins. */
+export function Panel({ children, className, tone = "card" }: { children: ReactNode; className?: string; tone?: "card" | "primary" | "tonal" }) {
+  return <View className={cn("rounded-hero p-margin", tone === "card" && "bg-card", tone === "primary" && "bg-primary", tone === "tonal" && "bg-secondary", className)}>{children}</View>;
+}
+
+/** La pastille du jour dans une liste : le numéro, puis le jour. */
+export function DateTile({ date, weekday }: { date: number; weekday: string }) {
+  return (
+    <View className="h-[60px] w-[56px] items-center justify-center rounded-[18px] bg-muted">
+      <T w="x" className="text-[22px] leading-[26px]" style={{ fontVariant: ["tabular-nums"] }}>{String(date)}</T>
+      <T className="text-[13px] leading-[16px] text-muted-foreground">{weekday}</T>
+    </View>
+  );
+}
+
+/** Une ligne « libellé … valeur » dans une carte. */
+export function InfoRow({ label, value, detail, first }: { label: string; value: string; detail?: string; first?: boolean }) {
+  return (
+    <View className={cn("min-h-[52px] flex-row items-center gap-item py-stack", !first && "border-t-hairline border-border")}>
+      <T className="flex-1 text-muted-foreground">{label}</T>
+      <View className="items-end">
+        <T w="b" style={{ fontVariant: ["tabular-nums"] }}>{value}</T>
+        {detail ? <T className="text-[13px] leading-[18px] text-muted-foreground">{detail}</T> : null}
+      </View>
+    </View>
   );
 }
 
@@ -111,7 +179,7 @@ export function Chip({ label, selected, onPress }: { label: string; selected?: b
         tick();
         onPress();
       }}
-      className={cn("min-h-[44px] items-center justify-center rounded-control px-4 active:opacity-70", selected ? "bg-primary" : "bg-muted")}
+      className={cn("min-h-[48px] items-center justify-center rounded-full px-5 active:opacity-70", selected ? "bg-primary" : "bg-card")}
     >
       <T w="m" className={cn("text-[15px] leading-[20px]", selected ? "text-primary-foreground" : "text-foreground")}>
         {label}
@@ -174,7 +242,7 @@ export function Scale({ label, value, onChange }: { label: string; value: number
               tick();
               onChange(n);
             }}
-            className={cn("min-h-[44px] flex-1 items-center justify-center rounded-full active:opacity-70", n === value ? "bg-primary" : "bg-muted")}
+            className={cn("min-h-[52px] flex-1 items-center justify-center rounded-[18px] active:opacity-70", n === value ? "bg-primary" : "bg-muted")}
           >
             <T w="sb" className={cn("text-[15px]", n === value ? "text-primary-foreground" : "text-foreground")}>
               {String(n)}

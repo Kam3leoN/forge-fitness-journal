@@ -22,12 +22,14 @@ import { isEmbeddedWeb, LovablePreviewSafeArea } from "../components/lovable-pre
 import { LovablePreviewTextSelection } from "../components/lovable-preview-text-selection";
 import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
 import { platformStackOptions } from "../components/native/stackOptions";
+import { Onboarding } from "../components/Onboarding";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { initStore, useData } from "../lib/db/store";
+import { RestNotifier } from "../lib/notify";
 import { navigationThemes, useAppColorScheme, useThemeColors } from "../lib/theme";
-import { ToastHost } from "../components/ui/Toast";
+import { ToastHost, useToast } from "../components/ui/Toast";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
 declare const document: {
@@ -67,7 +69,9 @@ export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
   const colors = useThemeColors();
-  const { ready } = useData();
+  const { ready, saveFailed, settings } = useData();
+  const onboarded = settings.some((s) => s.id === "onboarded");
+  const toast = useToast();
   const [fontsLoaded, fontError] = useFonts({
     GoogleSansFlex_400Regular,
     GoogleSansFlex_500Medium,
@@ -79,6 +83,10 @@ export default function RootLayout() {
   useEffect(() => {
     void initStore();
   }, []);
+
+  useEffect(() => {
+    if (saveFailed) toast.show({ message: "L'enregistrement a échoué. Vérifie l'espace libre du téléphone.", duration: 8000 });
+  }, [saveFailed, toast]);
 
   useLayoutEffect(() => {
     // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.
@@ -117,23 +125,28 @@ export default function RootLayout() {
                 <ReduceMotionSync />
                 <OSBridge />
                 <StatusBar style="auto" />
-                <ExpandHost>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      ...platformStackOptions,
-                    }}
-                  >
-                    <Stack.Screen name="(tabs)" />
-                    <Stack.Screen name="session/new" options={{ ...pushed, title: "Nouvelle séance" }} />
-                    <Stack.Screen name="session/[id]" options={{ ...pushed, title: "Séance" }} />
-                    <Stack.Screen name="exercise/[id]" options={{ ...pushed, title: "Exercice" }} />
-                    <Stack.Screen name="body" options={{ ...pushed, title: "Mesures" }} />
-                    <Stack.Screen name="sleep" options={{ ...pushed, title: "Sommeil" }} />
-                    <Stack.Screen name="recovery" options={{ ...pushed, title: "Récupération" }} />
-                    <Stack.Screen name="settings" options={{ ...pushed, title: "Données et profil" }} />
-                  </Stack>
-                </ExpandHost>
+                <RestNotifier />
+                {onboarded ? (
+                  <ExpandHost>
+                    <Stack
+                      screenOptions={{
+                        headerShown: false,
+                        ...platformStackOptions,
+                      }}
+                    >
+                      <Stack.Screen name="(tabs)" />
+                      <Stack.Screen name="session/new" options={{ ...pushed, title: "Nouvelle séance" }} />
+                      <Stack.Screen name="session/[id]" options={{ ...pushed, title: "Séance" }} />
+                      <Stack.Screen name="exercise/[id]" options={{ ...pushed, title: "Exercice" }} />
+                      <Stack.Screen name="body" options={{ ...pushed, title: "Mesures" }} />
+                      <Stack.Screen name="sleep" options={{ ...pushed, title: "Sommeil" }} />
+                      <Stack.Screen name="recovery" options={{ ...pushed, title: "Récupération" }} />
+                      <Stack.Screen name="settings" options={{ ...pushed, title: "Données et profil" }} />
+                    </Stack>
+                  </ExpandHost>
+                ) : (
+                  <Onboarding />
+                )}
                 <ToastHost />
               </ThemeProvider>
             </LovableSimulatorGuard>
