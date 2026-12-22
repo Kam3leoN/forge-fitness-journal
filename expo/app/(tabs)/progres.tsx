@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { FlatList, Pressable, View } from "react-native";
 
-import { Eyebrow, Figure, Icon, PageHeader, Panel, T } from "@/components/m3";
+import { Eyebrow, Figure, Icon, IconBtn, PageHeader, Panel, T } from "@/components/m3";
 import { useNow } from "@/components/native";
 import { type DayMark, dayKey, MonthGrid } from "@/components/ui/MonthGrid";
 import { useData } from "@/lib/db/store";
@@ -43,7 +43,7 @@ export default function ProgressScreen() {
       ItemSeparatorComponent={() => <View className="h-item" />}
       ListHeaderComponent={
         <View className="mb-item">
-          <PageHeader icon={{ sf: "chart.line.uptrend.xyaxis", md: "trending_up" }} eyebrow={t("progress.eyebrow")} title={t("progress.title")} />
+          <PageHeader icon={{ sf: "chart.line.uptrend.xyaxis", md: "trending_up" }} eyebrow={t("progress.eyebrow")} title={t("progress.title")}  action={<IconBtn sf="function" md="calculate" tone="tonal" label={t("nav.onerm")} onPress={() => router.push("/onerm")} />} />
           <Panel>
             <View className="flex-row gap-inset">
               <Figure className="flex-1" value={total[0]} unit={total[1]} label={t("progress.total")} size={34} />

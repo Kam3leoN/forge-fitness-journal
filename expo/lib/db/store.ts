@@ -124,7 +124,7 @@ export function deleteSession(session: Session) {
 
 function pick(source: Data): Data {
   const data = emptyData() as Record<TableName, unknown[]>;
-  for (const table of TABLES) data[table] = source[table];
+  for (const table of TABLES) data[table] = source[table] ?? [];
   return data as unknown as Data;
 }
 

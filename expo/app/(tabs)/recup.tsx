@@ -1,13 +1,13 @@
 import { router } from "expo-router";
 import { FlatList, Pressable, View } from "react-native";
 
-import { DateTile, Eyebrow, Figure, Icon, IconBtn, PageHeader, Panel, Pill, T } from "@/components/m3";
+import { DateTile, Eyebrow, Figure, Icon, IconBtn, PageHeader, Panel, Pill, SectionTitle, T } from "@/components/m3";
 import { useNow } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { put, remove, useData } from "@/lib/db/store";
 import type { RecoveryEntry } from "@/lib/db/types";
 import { formatDuration } from "@/lib/engine/time";
-import { dayLabel, distance, fromDayKey, mmss, weekdayShort } from "@/lib/format";
+import { dayLabel, distance, fromDayKey, isToday, mmss, weekdayShort } from "@/lib/format";
 import { t, tn } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import { useTabContent } from "@/lib/screen";
@@ -31,7 +31,10 @@ export default function RecoveryScreen() {
     ? Math.max(0, Math.round((today - new Date(new Date(lastSession.startedAt).setHours(0, 0, 0, 0)).getTime()) / 86400000))
     : null;
   const training = data.sessions.some((s) => !s.endedAt);
-  const lastNight = [...data.sleep].sort((a, b) => b.date.localeCompare(a.date))[0];
+  const nights = [...data.sleep].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7).reverse();
+  const last = nights[nights.length - 1];
+  const longest = Math.max(1, ...nights.map((n) => n.totalMin));
+  const average = nights.length ? Math.round(nights.reduce((sum, n) => sum + n.totalMin, 0) / nights.length) : 0;
   const avgRest = lastSession ? sessionStats(data, lastSession, now).avgRestSec : 0;
 
   const drop = (entry: RecoveryEntry) => {
@@ -59,7 +62,6 @@ export default function RecoveryScreen() {
             icon={{ sf: "moon.zzz", md: "bedtime" }}
             eyebrow={t("rec.eyebrow")}
             title={t("rec.title")}
-            action={<IconBtn sf="plus" md="add" tone="filled" label={t("rec.note")} onPress={() => router.push("/recovery")} />}
           />
           <Panel tone="tonal">
             <Eyebrow className="text-secondary-foreground">{t("rec.between")}</Eyebrow>
@@ -72,13 +74,38 @@ export default function RecoveryScreen() {
           </Panel>
           <View className="mt-item flex-row gap-item">
             <Panel className="flex-1">
-              <Figure value={lastNight ? formatDuration(lastNight.totalMin) : "–"} label={t("rec.lastNight")} size={22} />
+              <Figure value={average ? formatDuration(average) : "–"} label={t("sleep.average")} size={22} />
             </Panel>
             <Panel className="flex-1">
               <Figure value={avgRest ? mmss(avgRest) : "–"} label={t("rec.setRest")} size={22} />
             </Panel>
           </View>
-          <T w="b" accessibilityRole="header" className="mb-item mt-group text-[22px] leading-[28px]">{t("rec.journal")}</T>
+          <SectionTitle action={<IconBtn sf="plus" md="add" tone="tonal" label={t("sleep.add")} onPress={() => router.push("/sleep")} />}>{t("sleep.title")}</SectionTitle>
+          {last ? (
+            <Panel>
+              <Eyebrow>{isToday(fromDayKey(last.date)) ? t("sleep.lastNight") : t("sleep.nightOf", { day: dayLabel(fromDayKey(last.date)) })}</Eyebrow>
+              <View className="flex-row items-end gap-inset">
+                <View className="flex-1">
+                  <Figure value={formatDuration(last.totalMin)} size={34} />
+                  <T className="text-[15px] text-muted-foreground">{`${last.bedTime} → ${last.wakeTime}`}</T>
+                </View>
+                <View className="h-[72px] flex-1 flex-row items-end gap-inline" accessibilityLabel={t("sleep.a11y")}>
+                  {nights.map((n) => (
+                    <View key={n.id} className="flex-1 items-center gap-inline">
+                      <View className={n.totalMin >= 420 ? "w-full rounded-full bg-primary" : "w-full rounded-full bg-accent"} style={{ height: 8 + (n.totalMin / longest) * 44 }} />
+                      <T className="text-[11px] leading-[14px] text-muted-foreground">{weekdayShort(fromDayKey(n.date).getDay()).slice(0, 1).toUpperCase()}</T>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </Panel>
+          ) : (
+            <Panel>
+              <T className="text-muted-foreground">{t("sleep.hint")}</T>
+              <Pill className="mt-inset" label={t("sleep.add")} icon={{ sf: "moon.zzz", md: "bedtime" }} onPress={() => router.push("/sleep")} />
+            </Panel>
+          )}
+          <SectionTitle action={<IconBtn sf="plus" md="add" tone="tonal" label={t("rec.note")} onPress={() => router.push("/recovery")} />}>{t("rec.journal")}</SectionTitle>
         </View>
       }
       renderItem={({ item }) => {

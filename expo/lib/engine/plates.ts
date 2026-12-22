@@ -20,3 +20,34 @@ export function platesPerSide(total: number, bar: number, plates: number[]): Pla
   }
   return { perSide, missing: Math.round(side * 2 * 100) / 100 };
 }
+
+const clean = (list: number[]) => [...new Set(list.filter((p) => Number.isFinite(p) && p > 0).map((p) => Math.round(p * 100) / 100))].sort((a, b) => b - a);
+
+export interface PlateSet {
+  /** Every plate the gym has, heaviest first. */
+  all: number[];
+  /** The ones the calculator may use. */
+  available: number[];
+}
+
+/** A new plate joins the set and is available at once; a plate already there changes nothing. */
+export function addPlate(set: PlateSet, plate: number): PlateSet {
+  if (!(plate > 0)) return set;
+  return { all: clean([...set.all, plate]), available: clean([...set.available, plate]) };
+}
+
+/** A plate that left the gym leaves both lists. */
+export function removePlate(set: PlateSet, plate: number): PlateSet {
+  return { all: set.all.filter((p) => p !== plate), available: set.available.filter((p) => p !== plate) };
+}
+
+/** Corrects a plate's weight in place, keeping whether it is available. */
+export function editPlate(set: PlateSet, from: number, to: number): PlateSet {
+  if (!(to > 0) || from === to) return set;
+  const swap = (list: number[]) => clean(list.map((p) => (p === from ? to : p)));
+  return { all: swap(set.all), available: swap(set.available) };
+}
+
+export function togglePlate(set: PlateSet, plate: number): PlateSet {
+  return { all: set.all, available: set.available.includes(plate) ? set.available.filter((p) => p !== plate) : clean([...set.available, plate]) };
+}

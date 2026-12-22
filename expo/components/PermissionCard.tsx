@@ -4,7 +4,7 @@ import { AppState, Platform, View } from "react-native";
 
 import { Icon, Pill, T } from "@/components/m3";
 import { setSetting } from "@/lib/db/store";
-import { askHeart, type HealthState, healthState, openHealth } from "@/lib/health";
+import { askHealth, askHeart, type HealthState, healthState, openHealth } from "@/lib/health";
 import { t } from "@/lib/i18n";
 import { useNotificationPermission } from "@/lib/os/notifications";
 import { useThemeColors } from "@/lib/theme";
@@ -84,6 +84,30 @@ export function HeartPermissionCard() {
       text={t("health.text")}
     >
       {state === "denied" ? <Pill className="mt-inset" label={t("health.allow")} icon={{ sf: "heart", md: "favorite" }} onPress={() => void allow()} /> : null}
+      {state === "granted" || state === "missing" ? <Pill className="mt-inset" variant="tonal" label={t("health.open")} onPress={openHealth} /> : null}
+    </Card>
+  );
+}
+
+/** Every kind of health data at once, for the first launch: heart rate, steps, sleep, weight and the rest. */
+export function HealthPermissionCard() {
+  const [state, refresh] = useHealthState();
+  const allow = async () => {
+    const granted = await askHealth();
+    if (granted.includes("HeartRate")) setSetting("heartRate", "1");
+    if (granted.includes("SleepSession") || granted.includes("Weight")) setSetting("healthSync", "1");
+    await refresh();
+  };
+  return (
+    <Card
+      sf="heart"
+      md="favorite"
+      title={t("health.row")}
+      good={state === "granted"}
+      status={state === "granted" ? t("perm.allowed") : state === "denied" ? t("perm.notAsked") : state === "missing" ? t("health.missing") : t("health.unavailable")}
+      text={t("health.sources")}
+    >
+      {state === "denied" ? <Pill className="mt-inset" label={t("health.allowAll")} icon={{ sf: "heart", md: "favorite" }} onPress={() => void allow()} /> : null}
       {state === "granted" || state === "missing" ? <Pill className="mt-inset" variant="tonal" label={t("health.open")} onPress={openHealth} /> : null}
     </Card>
   );

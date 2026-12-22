@@ -34,6 +34,7 @@
       "expo-secure-store",
       "react-native-health-connect",
       "./plugins/health-connect-delegate",
+      "react-native-litert-lm",
       [
         "expo-image-picker",
         {
@@ -52,7 +53,15 @@
     "android": {
       "package": "app.p7e657c756264493691111648f9aa095f",
       "permissions": [
-        "android.permission.health.READ_HEART_RATE"
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_HEART_RATE_VARIABILITY",
+        "android.permission.health.READ_OXYGEN_SATURATION",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_WEIGHT"
       ]
     }
   }

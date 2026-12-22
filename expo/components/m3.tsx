@@ -287,3 +287,26 @@ export function SettingRow({ label, detail, children, below }: { label: string; 
 export function Group({ children, className }: { children: ReactNode; className?: string }) {
   return <View className={cn("gap-stack rounded-card bg-card px-inset py-item", className)}>{children}</View>;
 }
+
+/** A row that opens another screen: its icon, its name, what it holds, and a chevron. */
+export function NavRow({ icon, label, detail, onPress, className }: { icon: { sf: SFSymbol; md: AndroidSymbol }; label: string; detail?: string; onPress: () => void; className?: string }) {
+  const c = useThemeColors();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={() => {
+        tick();
+        onPress();
+      }}
+      className={cn("min-h-[64px] flex-row items-center gap-item rounded-card bg-card px-inset py-stack active:opacity-80", className)}
+    >
+      <Icon {...icon} size={22} color={c.primary} />
+      <View className="flex-1">
+        <T w="b">{label}</T>
+        {detail ? <T className="text-[15px] leading-[20px] text-muted-foreground">{detail}</T> : null}
+      </View>
+      <Icon sf="chevron.right" md="chevron_right" size={18} color={c.mutedForeground} />
+    </Pressable>
+  );
+}

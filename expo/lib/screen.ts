@@ -6,15 +6,15 @@ import { useTabBarClearance } from "@/components/floating-tab-bar";
 import { readable } from "./layout";
 import { space } from "./theme";
 
-/** Marges d'un écran d'onglet : la barre native réserve sa place sur iPhone, pas sur Android ni dans l'aperçu. */
-export function useTabContent(fab = false) {
+/** Marges d'un écran d'onglet : la barre flottante passe au-dessus du contenu, qui lui laisse sa place en bas. */
+export function useTabContent() {
   const insets = useSafeAreaInsets();
   const clearance = useTabBarClearance();
   return {
     ...readable,
     paddingHorizontal: space.margin,
     paddingTop: Platform.OS === "ios" ? space.stack : insets.top + space.inset,
-    paddingBottom: (Platform.OS === "web" ? clearance : 0) + space.group + (fab && Platform.OS === "android" ? 72 : 0),
+    paddingBottom: clearance + space.group,
   };
 }
 

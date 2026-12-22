@@ -1,42 +1,38 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 
 import { NumberField } from "@/components/forms";
-import { Chip, Eyebrow, Field, Group, Icon, IconBtn, Pill, SectionTitle, SettingRow, T } from "@/components/m3";
+import { Field, Group, IconBtn, NavRow, Pill, SectionTitle, SettingRow, T } from "@/components/m3";
 import { SegmentedControl, Stepper, Toggle } from "@/components/native";
-import { HeartPermissionCard, NotificationPermissionCard } from "@/components/PermissionCard";
+import { NotificationPermissionCard } from "@/components/PermissionCard";
 import { LockSettings } from "@/components/settings/LockSettings";
+import { PlatesEditor } from "@/components/settings/PlatesEditor";
 import { useToast } from "@/components/ui/Toast";
 import { dayKey } from "@/lib/db/seed";
 import { clearSamples, exportable, getData, put, remove, replaceAll, restoreSnapshot, setLanguage, setSetting, takeSnapshot, useData } from "@/lib/db/store";
 import type { Data } from "@/lib/db/types";
-import { ALL_PLATES } from "@/lib/engine/prefs";
+import { chosenModel } from "@/lib/engine/models";
 import { fullJSON, setsCSV } from "@/lib/exportBuild";
 import { saveAndShare } from "@/lib/exportFile";
-import { clock, dayLabel, num } from "@/lib/format";
+import { clock, dayLabel } from "@/lib/format";
 import { t, tn } from "@/lib/i18n";
 import { keyboardScrollProps } from "@/lib/motion";
 import { loadout, usePrefs } from "@/lib/prefs";
 import { usePushedContent } from "@/lib/screen";
-import { useThemeColors } from "@/lib/theme";
-
-const PROVIDER_NAME = { openai: "OpenAI", anthropic: "Claude", gemini: "Gemini", compatible: "" };
 
 export default function SettingsScreen() {
   const data = useData();
   const prefs = usePrefs();
   const content = usePushedContent();
   const toast = useToast();
-  const c = useThemeColors();
   const [failed, setFailed] = useState("");
   const get = (id: string) => data.settings.find((s) => s.id === id)?.value;
   const flag = (id: string) => (on: boolean) => setSetting(id, on ? "1" : "0");
   const snapshots = [...data.snapshots].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const isSample = get("sample") === "1";
   const unit = prefs.weightUnit;
-  const { plates, bar } = loadout(prefs);
-  const platesKey = unit === "lb" ? "platesLb" : "platesKg";
+  const { bar } = loadout(prefs);
 
   const backup = () => {
     const { ready: _r, storage: _s, saveFailed: _f, ...before } = getData();
@@ -52,11 +48,6 @@ export default function SettingsScreen() {
     } catch {
       setFailed(t("export.failed", { kind: kind.toUpperCase() }));
     }
-  };
-
-  const togglePlate = (plate: number) => {
-    const next = plates.includes(plate) ? plates.filter((p) => p !== plate) : [...plates, plate];
-    setSetting(platesKey, next.sort((a, b) => b - a).join(","));
   };
 
   return (
@@ -87,6 +78,7 @@ export default function SettingsScreen() {
           <Stepper label={t("settings.weeklyGoal")} value={prefs.weeklyGoal} min={1} max={14} onChange={(v) => setSetting("weeklyGoal", String(v))} format={(v) => tn("sessions", v)} />
           <Toggle label={t("settings.haptics")} detail={t("settings.hapticsDetail")} value={prefs.haptics} onChange={flag("haptics")} />
         </Group>
+        <NavRow className="mt-stack" icon={{ sf: "paintpalette", md: "palette" }} label={t("nav.theme")} detail={t(`theme.mode.${prefs.themeMode}`)} onPress={() => router.push("/theme")} />
 
         <SectionTitle>{t("settings.workout")}</SectionTitle>
         <Group>
@@ -97,17 +89,13 @@ export default function SettingsScreen() {
           <Toggle label={t("settings.keepAwake")} detail={t("settings.keepAwakeDetail")} value={prefs.keepAwake} onChange={flag("keepAwake")} />
           <Toggle label={t("settings.plateCalc")} detail={t("settings.plateCalcDetail")} value={prefs.plateCalc} onChange={flag("plateCalc")} />
         </Group>
-        <Eyebrow className="mb-stack mt-inset">{t("settings.plates")}</Eyebrow>
-        <View className="flex-row flex-wrap gap-stack">
-          {ALL_PLATES[unit].map((plate) => (
-            <Chip key={plate} label={`${num(plate)} ${unit}`} selected={plates.includes(plate)} onPress={() => togglePlate(plate)} />
-          ))}
-        </View>
+        <PlatesEditor />
         <NumberField key={`bar-${unit}`} className="mt-item" label={t("settings.bar")} unit={unit} value={bar} onCommit={(v) => v !== null && setSetting(unit === "lb" ? "barLb" : "barKg", String(v))} />
 
-        <SectionTitle>{t("health.title")}</SectionTitle>
+        <SectionTitle>{t("nav.health")}</SectionTitle>
         <View className="gap-stack">
-          <HeartPermissionCard />
+          <NavRow icon={{ sf: "heart", md: "favorite" }} label={t("health.row")} detail={t("health.rowDetail")} onPress={() => router.push("/health")} />
+          <NavRow icon={{ sf: "figure", md: "accessibility_new" }} label={t("nav.bmi")} detail={t("bmi.rowDetail")} onPress={() => router.push("/bmi")} />
           <Group>
             <Toggle label={t("settings.heartToggle")} detail={t("settings.heartDetail")} value={prefs.heartRate} onChange={flag("heartRate")} />
           </Group>
@@ -118,16 +106,12 @@ export default function SettingsScreen() {
         <LockSettings />
 
         <SectionTitle>{t("settings.ai")}</SectionTitle>
-        <Pressable accessibilityRole="button" accessibilityLabel={t("nav.ai")} onPress={() => router.push("/ai")} className="min-h-[64px] flex-row items-center gap-item rounded-card bg-card px-inset active:opacity-80">
-          <Icon sf="sparkles" md="auto_awesome" size={22} color={c.primary} />
-          <View className="flex-1">
-            <T w="b">{t("settings.aiRow")}</T>
-            <T className="text-[15px] leading-[20px] text-muted-foreground">
-              {prefs.ai ? t("settings.aiOn", { provider: PROVIDER_NAME[prefs.provider.kind] || t("ai.other") }) : t("settings.aiOff")}
-            </T>
-          </View>
-          <Icon sf="chevron.right" md="chevron_right" size={18} color={c.mutedForeground} />
-        </Pressable>
+        <NavRow
+          icon={{ sf: "sparkles", md: "auto_awesome" }}
+          label={t("settings.aiRow")}
+          detail={prefs.ai ? t("settings.aiOn", { provider: chosenModel(prefs.aiModel, prefs.aiModelUrl)?.name ?? t("ai.other") }) : t("settings.aiOff")}
+          onPress={() => router.push("/ai")}
+        />
 
         <SectionTitle>{t("settings.profile")}</SectionTitle>
         <View className="gap-stack">
@@ -145,6 +129,12 @@ export default function SettingsScreen() {
 
         <SectionTitle>{t("settings.permissions")}</SectionTitle>
         <NotificationPermissionCard />
+
+        <SectionTitle>{t("settings.tools")}</SectionTitle>
+        <View className="gap-stack">
+          <NavRow icon={{ sf: "list.bullet.clipboard", md: "assignment" }} label={t("nav.routines")} detail={t("routines.rowDetail")} onPress={() => router.push("/routines")} />
+          <NavRow icon={{ sf: "function", md: "calculate" }} label={t("nav.onerm")} detail={t("onerm.rowDetail")} onPress={() => router.push("/onerm")} />
+        </View>
 
         <SectionTitle>{t("settings.export")}</SectionTitle>
         <View className="flex-row gap-stack">

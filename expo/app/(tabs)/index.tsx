@@ -3,7 +3,6 @@ import { FlatList, Pressable, View } from "react-native";
 
 import { DateTile, Eyebrow, Icon, IconBtn, Panel, Pill, T } from "@/components/m3";
 import { Countdown, LiveTime, useNow } from "@/components/native";
-import { TabActionFab } from "@/components/tab-action";
 import { useToast } from "@/components/ui/Toast";
 import { clearSamples, getData, replaceAll, useData } from "@/lib/db/store";
 import type { Data } from "@/lib/db/types";
@@ -14,13 +13,12 @@ import { usePrefs } from "@/lib/prefs";
 import { stopRest, useRestTimer } from "@/lib/restTimer";
 import { useTabContent } from "@/lib/screen";
 import { type HistoryItem, historyItems, sessionOrder, sessionStats, weekSessions, weekTonnage } from "@/lib/stats";
-import { tabAction } from "@/lib/tabs";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 export default function SessionsScreen() {
   const data = useData();
-  const content = useTabContent(true);
+  const content = useTabContent();
   const now = useNow("minute");
   const toast = useToast();
   const c = useThemeColors();
@@ -195,7 +193,6 @@ export default function SessionsScreen() {
         }
         renderItem={({ item }) => row(item)}
       />
-      <TabActionFab action={tabAction(t("nav.newSession"))} />
     </View>
   );
 }

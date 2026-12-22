@@ -100,3 +100,15 @@ export function detectNewRecords(previous: SessionInput[], current: SessionInput
   }
   return out;
 }
+
+/** The load for each share of a one-rep max, from 100 % down to 50 %, rounded to the nearest step. */
+export function percentTable(oneRm: number, step = 2.5): { percent: number; weight: number; reps: number }[] {
+  if (!(oneRm > 0)) return [];
+  const out: { percent: number; weight: number; reps: number }[] = [];
+  for (let percent = 100; percent >= 50; percent -= 5) {
+    const weight = Math.round((oneRm * percent) / 100 / step) * step;
+    // Epley turned around: the reps this share of the max allows.
+    out.push({ percent, weight, reps: Math.max(1, Math.round(30 * (100 / percent - 1))) });
+  }
+  return out;
+}

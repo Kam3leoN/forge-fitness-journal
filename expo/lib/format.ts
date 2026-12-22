@@ -11,6 +11,14 @@ const formats = {
 /** 1,250.5 or 1 250,5 */
 export const num = (n: number) => formats[locale.lang].format(n).replace(/\u202f/g, " ");
 
+const fine = {
+  en: new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }),
+  fr: new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 }),
+};
+
+/** Two decimals, for plates and typed values: 1.25 stays 1.25 instead of rounding to 1.3. */
+export const numFine = (n: number) => fine[locale.lang].format(n).replace(/\u202f/g, " ");
+
 /** Reads "62,5", "62.5 kg" or "1 250"; null when it is not a number. */
 export function parseNum(text: string): number | null {
   const grouped = locale.lang === "en" ? text.replace(/,(?=\d{3}\b)/g, "") : text;

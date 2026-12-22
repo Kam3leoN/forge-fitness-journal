@@ -8,7 +8,9 @@ import { useToast } from "@/components/ui/Toast";
 import { scanSheet } from "@/lib/ai";
 import { getData, newId, put, setSetting } from "@/lib/db/store";
 import type { Exercise } from "@/lib/db/types";
-import { isLocalHost, matchExercise, type ScanItem } from "@/lib/engine/scan";
+import { chosenModel } from "@/lib/engine/models";
+import { matchExercise, type ScanItem } from "@/lib/engine/scan";
+import { isDownloaded } from "@/lib/llm";
 import { mmss } from "@/lib/format";
 import { success } from "@/lib/haptics";
 import { t, tn } from "@/lib/i18n";
@@ -16,9 +18,9 @@ import { type Picked, pickerAvailable, pickPhoto } from "@/lib/picker";
 import { usePrefs } from "@/lib/prefs";
 import { usePushedContent } from "@/lib/screen";
 
-type Stage = "pick" | "confirm" | "reading" | "failed" | "review";
+type Stage = "pick" | "reading" | "failed" | "review";
 
-/** A photo of a training sheet, read by the chosen provider, checked by the user, then added. */
+/** A photo of a training sheet, read by the model on the phone, checked by the user, then added. */
 export default function ScanScreen() {
   const prefs = usePrefs();
   const content = usePushedContent();
@@ -27,12 +29,14 @@ export default function ScanScreen() {
   const [photo, setPhoto] = useState<Picked | null>(null);
   const [items, setItems] = useState<ScanItem[]>([]);
   const [notice, setNotice] = useState("");
-  const host = /^[a-z]+:\/\/([^/:]+)/i.exec(prefs.provider.baseUrl)?.[1] ?? prefs.provider.baseUrl;
+  const model = chosenModel(prefs.aiModel, prefs.aiModelUrl);
+  const usable = prefs.ai && model !== null && isDownloaded(model);
 
   const read = async (picked: Picked) => {
     setStage("reading");
     try {
-      const found = await scanSheet(prefs.provider, picked);
+      if (!model) throw new Error("no model");
+      const found = await scanSheet(model, picked.uri);
       setItems(found);
       setStage("review");
     } catch {
@@ -46,9 +50,8 @@ export default function ScanScreen() {
     if (picked === "denied") return setNotice(t("scan.denied"));
     if (!picked) return;
     setPhoto(picked);
-    // A server on the user's own network needs no warning: the photo stays at home.
-    if (isLocalHost(prefs.provider.baseUrl)) void read(picked);
-    else setStage("confirm");
+    // The model runs on this phone: the photo goes nowhere, so nothing to confirm.
+    void read(picked);
   };
 
   /** Adds what is new to the exercise list and returns the ids of every scanned exercise, in the sheet's order. */
@@ -74,6 +77,18 @@ export default function ScanScreen() {
     return [...new Set(ids)];
   };
 
+  /** Keeps the sheet as a routine, with its sets, reps and rests. */
+  const saveRoutine = () => {
+    const ids = addAll();
+    const routineId = newId("rt");
+    put("routines", { id: routineId, name: t("routines.scanned"), note: "", createdAt: new Date().toISOString() });
+    ids.forEach((exerciseId, position) => {
+      const item = items.find((i) => matchExercise(i.name, getData().exercises) === exerciseId);
+      put("routineItems", { id: newId("ri"), routineId, exerciseId, position, sets: item?.sets || 3, repMin: item?.repMin || 8, repMax: item?.repMax || 12, restSec: item?.restSec ?? 0 });
+    });
+    router.replace(`/routine/${routineId}`);
+  };
+
   const start = () => {
     const ids = addAll();
     const open = getData().sessions.find((s) => !s.endedAt);
@@ -84,7 +99,7 @@ export default function ScanScreen() {
     router.replace(`/session/${id}`);
   };
 
-  if (!prefs.ai) {
+  if (!usable) {
     return (
       <View className="flex-1 bg-background" style={content}>
         <Panel>
@@ -114,16 +129,6 @@ export default function ScanScreen() {
         </View>
       ) : null}
 
-      {stage === "confirm" && photo ? (
-        <View>
-          {preview}
-          <T w="x" accessibilityRole="header" className="mt-inset text-[28px] leading-[34px]" style={{ letterSpacing: -0.5 }}>{t("scan.confirm", { host })}</T>
-          <T className="mt-stack text-muted-foreground">{t("scan.confirmText")}</T>
-          <Pill className="mt-inset" size="lg" label={t("scan.send")} icon={{ sf: "arrow.up", md: "arrow_upward" }} onPress={() => void read(photo)} />
-          <Pill className="mt-stack" variant="text" label={t("scan.other")} onPress={() => setStage("pick")} />
-        </View>
-      ) : null}
-
       {stage === "reading" ? (
         <View accessibilityLabel={t("scan.reading")}>
           {preview}
@@ -144,7 +149,7 @@ export default function ScanScreen() {
 
       {stage === "review" ? (
         <View className="mb-item">
-          <Eyebrow className="text-primary">{host}</Eyebrow>
+          <Eyebrow className="text-primary">{model?.name ?? ""}</Eyebrow>
           <T w="x" accessibilityRole="header" className="text-[28px] leading-[34px]" style={{ letterSpacing: -0.5 }}>{items.length ? tn("scanFound", items.length) : t("scan.empty")}</T>
           {items.length === 0 ? <Pill className="mt-inset" label={t("scan.other")} onPress={() => setStage("pick")} /> : null}
         </View>
@@ -165,8 +170,9 @@ export default function ScanScreen() {
         stage === "review" && items.length > 0 ? (
           <View className="mt-group gap-stack">
             <Pill size="lg" label={t("scan.start")} icon={{ sf: "play", md: "play_arrow" }} onPress={start} />
+            <Pill variant="tonal" label={t("scan.saveRoutine")} icon={{ sf: "list.bullet.clipboard", md: "assignment" }} onPress={saveRoutine} />
             <Pill
-              variant="tonal"
+              variant="text"
               label={t("scan.addOnly")}
               onPress={() => {
                 addAll();

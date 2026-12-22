@@ -82,6 +82,25 @@ export interface RecoveryEntry {
   distanceKm?: number | null;
 }
 
+/** A program: the exercises of one kind of session, in order. */
+export interface Routine {
+  id: string;
+  name: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface RoutineItem {
+  id: string;
+  routineId: string;
+  exerciseId: string;
+  position: number;
+  sets: number;
+  repMin: number;
+  repMax: number;
+  restSec: number;
+}
+
 export interface Snapshot {
   id: string;
   createdAt: string;
@@ -100,6 +119,8 @@ export interface Data {
   body: BodyEntry[];
   sleep: SleepEntry[];
   recovery: RecoveryEntry[];
+  routines: Routine[];
+  routineItems: RoutineItem[];
   snapshots: Snapshot[];
   settings: Setting[];
 }
@@ -113,6 +134,8 @@ export const emptyData = (): Data => ({
   body: [],
   sleep: [],
   recovery: [],
+  routines: [],
+  routineItems: [],
   snapshots: [],
   settings: [],
 });
@@ -137,6 +160,8 @@ export const SCHEMA: { [T in TableName]: Record<keyof Required<Data[T][number]> 
     id: "TEXT", date: "TEXT", kind: "TEXT", activity: "TEXT", durationMin: "INTEGER", soreness: "INTEGER",
     energy: "INTEGER", note: "TEXT", distanceKm: "REAL",
   },
+  routines: { id: "TEXT", name: "TEXT", note: "TEXT", createdAt: "TEXT" },
+  routineItems: { id: "TEXT", routineId: "TEXT", exerciseId: "TEXT", position: "INTEGER", sets: "INTEGER", repMin: "INTEGER", repMax: "INTEGER", restSec: "INTEGER" },
   snapshots: { id: "TEXT", createdAt: "TEXT", payload: "TEXT" },
   settings: { id: "TEXT", value: "TEXT" },
 };

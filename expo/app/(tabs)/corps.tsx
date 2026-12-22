@@ -1,12 +1,11 @@
 import { router } from "expo-router";
 import { Pressable, ScrollView, View } from "react-native";
 
-import { Eyebrow, Figure, Icon, IconBtn, PageHeader, Panel, Pill, SectionTitle, T } from "@/components/m3";
+import { Eyebrow, Figure, Icon, IconBtn, NavRow, PageHeader, Panel, SectionTitle, T } from "@/components/m3";
 import { latest, MEASURES } from "@/lib/body";
 import { useData } from "@/lib/db/store";
-import { formatDuration } from "@/lib/engine/time";
 import { fromKg } from "@/lib/engine/units";
-import { dayLabel, fromDayKey, isToday, num, weekdayShort, wNum, wUnit } from "@/lib/format";
+import { dayLabel, fromDayKey, num, wNum, wUnit } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import { useTabContent } from "@/lib/screen";
@@ -30,9 +29,6 @@ export default function BodyScreen() {
   const height = Number(get("heightCm")) || 0;
   const profile = [prefs.name, get("sex") === "F" ? t("body.woman") : get("sex") === "H" ? t("body.man") : "", get("sporty") === "1" ? t("body.sporty") : get("sporty") === "0" ? t("body.notSporty") : "", height ? `${height} cm` : ""].filter(Boolean);
   const bmi = weight.value && height ? weight.value / (height / 100) ** 2 : 0;
-  const nights = [...data.sleep].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 7).reverse();
-  const last = nights[nights.length - 1];
-  const longest = Math.max(1, ...nights.map((n) => n.totalMin));
   const lastBody = [...data.body].sort((a, b) => b.date.localeCompare(a.date))[0];
 
   return (
@@ -87,31 +83,10 @@ export default function BodyScreen() {
         })}
       </View>
 
-      <SectionTitle action={<IconBtn sf="plus" md="add" tone="tonal" label={t("sleep.add")} onPress={() => router.push("/sleep")} />}>{t("sleep.title")}</SectionTitle>
-      {last ? (
-        <Panel>
-          <Eyebrow>{isToday(fromDayKey(last.date)) ? t("sleep.lastNight") : t("sleep.nightOf", { day: dayLabel(fromDayKey(last.date)) })}</Eyebrow>
-          <View className="flex-row items-end gap-inset">
-            <View className="flex-1">
-              <Figure value={formatDuration(last.totalMin)} size={34} />
-              <T className="text-[15px] text-muted-foreground">{`${last.bedTime} → ${last.wakeTime}`}</T>
-            </View>
-            <View className="h-[72px] flex-1 flex-row items-end gap-inline" accessibilityLabel={t("sleep.a11y")}>
-              {nights.map((n) => (
-                <View key={n.id} className="flex-1 items-center gap-inline">
-                  <View className={n.totalMin >= 420 ? "w-full rounded-full bg-primary" : "w-full rounded-full bg-accent"} style={{ height: 8 + (n.totalMin / longest) * 44 }} />
-                  <T className="text-[11px] leading-[14px] text-muted-foreground">{weekdayShort(fromDayKey(n.date).getDay()).slice(0, 1).toUpperCase()}</T>
-                </View>
-              ))}
-            </View>
-          </View>
-        </Panel>
-      ) : (
-        <Panel>
-          <T className="text-muted-foreground">{t("sleep.hint")}</T>
-          <Pill className="mt-inset" label={t("sleep.add")} icon={{ sf: "moon.zzz", md: "bedtime" }} onPress={() => router.push("/sleep")} />
-        </Panel>
-      )}
+      <View className="mt-group gap-stack">
+        <NavRow icon={{ sf: "figure", md: "accessibility_new" }} label={t("nav.bmi")} detail={bmi ? t("bmi.rowValue", { bmi: num(Math.round(bmi * 10) / 10) }) : t("bmi.rowDetail")} onPress={() => router.push("/bmi")} />
+        <NavRow icon={{ sf: "heart", md: "favorite" }} label={t("health.row")} detail={t("health.rowDetail")} onPress={() => router.push("/health")} />
+      </View>
     </ScrollView>
   );
 }

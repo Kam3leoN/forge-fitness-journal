@@ -15,7 +15,7 @@ import { platesPerSide } from "@/lib/engine/plates";
 import { setTonnage, tonnage } from "@/lib/engine/pr";
 import { adaptiveRest } from "@/lib/engine/rest";
 import { stepFor } from "@/lib/engine/units";
-import { clock, dayLabel, minutesLabel, mmss, num, parseNum, typedKg, weight, wNum, wUnit } from "@/lib/format";
+import { clock, dayLabel, minutesLabel, mmss, num, parseNum, typedKg, weight, wNum, wUnit, numFine } from "@/lib/format";
 import { success, tick } from "@/lib/haptics";
 import { readHeart } from "@/lib/health";
 import { t } from "@/lib/i18n";
@@ -315,8 +315,8 @@ function Live({ session }: { session: Session }) {
   const plateLoad = prefs.plateCalc && exercise?.kind === "libre" && w !== null && w >= load.bar + 2 * Math.min(...load.plates, Infinity) ? platesPerSide(w, load.bar, load.plates) : null;
   const plateLine = plateLoad
     ? [
-        t("session.plates", { plates: plateLoad.perSide.map(num).join(" + ") }),
-        t("session.platesBar", { bar: `${num(load.bar)} ${unit}` }),
+        t("session.plates", { plates: plateLoad.perSide.map(numFine).join(" + ") }),
+        t("session.platesBar", { bar: `${numFine(load.bar)} ${unit}` }),
         plateLoad.missing > 0 ? t("session.platesMissing", { missing: `${num(plateLoad.missing)} ${unit}` }) : "",
       ].filter(Boolean).join(" · ")
     : "";

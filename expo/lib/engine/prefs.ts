@@ -1,6 +1,5 @@
 // The user's options, read from the settings table with a default for each.
-import type { Provider, ProviderKind } from "./scan";
-import { PROVIDER_DEFAULTS } from "./scan";
+import { DEFAULT_SEED, isHex, type SchemeVariant, VARIANTS } from "./scheme";
 import type { DistanceUnit, WeightUnit } from "./units";
 import type { WeekStartPref } from "./week";
 
@@ -22,6 +21,8 @@ export interface Prefs {
   plateCalc: boolean;
   rpe: boolean;
   heartRate: boolean;
+  /** Nights and weigh-ins from Health Connect join the journal when the app opens. */
+  healthSync: boolean;
   maxHr: number;
   restTimer: boolean;
   restStep: number;
@@ -31,7 +32,16 @@ export interface Prefs {
   lockBio: boolean;
   lockBoth: boolean;
   ai: boolean;
-  provider: Provider;
+  /** The on-device model: an id from the list, or "custom" with its address. */
+  aiModel: string;
+  aiModelUrl: string;
+  /** Every plate the gym has; `platesKg`/`platesLb` are the ones in use. */
+  plateSetKg: number[];
+  plateSetLb: number[];
+  themeMode: "system" | "light" | "dark";
+  themeSeed: string;
+  themeVariant: SchemeVariant;
+  themeContrast: number;
 }
 
 export const ALL_PLATES = { kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5], lb: [45, 35, 25, 10, 5, 2.5] } as const;
@@ -52,14 +62,11 @@ export function readPrefs(settings: { id: string; value: string }[], locale: str
   };
   const langPref = map.get("lang") === "en" || map.get("lang") === "fr" ? (map.get("lang") as Lang) : "auto";
   const us = region(locale) === "US";
-  let provider: Provider = { kind: "openai", ...PROVIDER_DEFAULTS.openai };
-  try {
-    const raw = JSON.parse(map.get("aiProvider") ?? "") as Partial<Provider>;
-    const kind = (["openai", "anthropic", "gemini", "compatible"] as ProviderKind[]).find((k) => k === raw.kind);
-    if (kind) provider = { kind, baseUrl: raw.baseUrl || PROVIDER_DEFAULTS[kind].baseUrl, model: raw.model ?? PROVIDER_DEFAULTS[kind].model };
-  } catch {
-    // No provider chosen yet.
-  }
+  const union = (a: readonly number[], b: readonly number[]) => [...new Set([...a, ...b])].sort((x, y) => y - x);
+  const platesKg = list("platesKg", [25, 20, 15, 10, 5, 2.5, 1.25]);
+  const platesLb = list("platesLb", ALL_PLATES.lb);
+  const mode = map.get("themeMode");
+  const contrast = Number(map.get("themeContrast"));
   return {
     name: (map.get("name") ?? "").trim(),
     langPref,
@@ -69,13 +76,16 @@ export function readPrefs(settings: { id: string; value: string }[], locale: str
     weekStart: map.get("weekStart") === "mon" || map.get("weekStart") === "sun" ? (map.get("weekStart") as WeekStartPref) : "auto",
     weeklyGoal: Math.round(number("weeklyGoal", 3, 1, 14)),
     haptics: flag("haptics", true),
-    platesKg: list("platesKg", [25, 20, 15, 10, 5, 2.5, 1.25]),
-    platesLb: list("platesLb", ALL_PLATES.lb),
+    platesKg,
+    platesLb,
+    plateSetKg: union(list("plateSetKg", ALL_PLATES.kg), platesKg),
+    plateSetLb: union(list("plateSetLb", ALL_PLATES.lb), platesLb),
     barKg: number("barKg", 20, 0, 100),
     barLb: number("barLb", 45, 0, 220),
     plateCalc: flag("plateCalc", true),
     rpe: flag("rpe", false),
     heartRate: flag("heartRate", false),
+    healthSync: flag("healthSync", false),
     maxHr: Math.round(number("maxHr", 190, 100, 240)),
     restTimer: flag("restTimer", true),
     restStep: Math.round(number("restStep", 15, 5, 120)),
@@ -85,6 +95,11 @@ export function readPrefs(settings: { id: string; value: string }[], locale: str
     lockBio: flag("lockBio", false),
     lockBoth: flag("lockBoth", false),
     ai: flag("ai", false),
-    provider,
+    aiModel: map.get("aiModel") || "e2b",
+    aiModelUrl: map.get("aiModelUrl") ?? "",
+    themeMode: mode === "light" || mode === "dark" ? mode : "system",
+    themeSeed: isHex(map.get("themeSeed") ?? "") ? (map.get("themeSeed") as string).trim().toLowerCase() : DEFAULT_SEED,
+    themeVariant: VARIANTS.find((v) => v === map.get("themeVariant")) ?? "featness",
+    themeContrast: contrast === 0.5 || contrast === 1 ? contrast : 0,
   };
 }

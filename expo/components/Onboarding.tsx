@@ -7,18 +7,19 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { NumberField, WeightField } from "@/components/forms";
 import { Eyebrow, Field, Icon, Pill, T } from "@/components/m3";
 import { SegmentedControl, Toggle } from "@/components/native";
-import { HeartPermissionCard, NotificationPermissionCard } from "@/components/PermissionCard";
+import { HealthPermissionCard, NotificationPermissionCard } from "@/components/PermissionCard";
 import { dayKey } from "@/lib/db/seed";
 import { clearSamples, newId, put, setSetting } from "@/lib/db/store";
 import { success, tick } from "@/lib/haptics";
 import { HealthConnect } from "@/lib/health";
 import { t } from "@/lib/i18n";
+import { usePrefs } from "@/lib/prefs";
 import { readable } from "@/lib/layout";
 import { keyboardScrollProps } from "@/lib/motion";
 import { space, useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-const STEPS = 4;
+const STEPS = 5;
 
 function Point({ sf, md, title, text }: { sf: SFSymbol; md: AndroidSymbol; title: string; text: string }) {
   const c = useThemeColors();
@@ -40,7 +41,7 @@ function Choice({ title, text, selected, onPress }: { title: string; text: strin
   return (
     <Pressable
       accessibilityRole="radio"
-      accessibilityState={{ selected }}
+      aria-checked={selected}
       onPress={() => {
         tick();
         onPress();
@@ -66,6 +67,7 @@ export function Onboarding() {
   const [heightCm, setHeight] = useState<number | null>(null);
   const [weightKg, setWeight] = useState<number | null>(null);
   const [samples, setSamples] = useState(true);
+  const { themeMode } = usePrefs();
   const last = step === STEPS - 1;
 
   const finish = async () => {
@@ -138,13 +140,12 @@ export function Onboarding() {
           {step === 2 ? (
             <View>
               <Eyebrow className="text-primary">{t("ob.step", { n: 3, total: STEPS })}</Eyebrow>
-              <T w="x" accessibilityRole="header" className="text-[34px] leading-[40px]" style={{ letterSpacing: -0.5 }}>{t("ob.permissions")}</T>
-              <T className="mt-stack text-muted-foreground">{t("ob.permHint")}</T>
-              <View className="mt-group gap-stack">
-                <NotificationPermissionCard />
-                {HealthConnect ? <HeartPermissionCard /> : null}
-                <Point sf="tray" md="inbox" title={t("ob.storage")} text={t("ob.storageText")} />
-                <Point sf="square.and.arrow.up" md="share" title={t("ob.export")} text={t("ob.exportText")} />
+              <T w="x" accessibilityRole="header" className="text-[34px] leading-[40px]" style={{ letterSpacing: -0.5 }}>{t("ob.themeTitle")}</T>
+              <T className="mt-stack text-muted-foreground">{t("ob.themeHint")}</T>
+              <View className="mt-group gap-stack" accessibilityRole="radiogroup">
+                <Choice title={t("theme.mode.light")} text={t("ob.themeLight")} selected={themeMode === "light"} onPress={() => setSetting("themeMode", "light")} />
+                <Choice title={t("theme.mode.dark")} text={t("ob.themeDark")} selected={themeMode === "dark"} onPress={() => setSetting("themeMode", "dark")} />
+                <Choice title={t("theme.mode.system")} text={t("ob.themeSystem")} selected={themeMode === "system"} onPress={() => setSetting("themeMode", "system")} />
               </View>
             </View>
           ) : null}
@@ -152,6 +153,20 @@ export function Onboarding() {
           {step === 3 ? (
             <View>
               <Eyebrow className="text-primary">{t("ob.step", { n: 4, total: STEPS })}</Eyebrow>
+              <T w="x" accessibilityRole="header" className="text-[34px] leading-[40px]" style={{ letterSpacing: -0.5 }}>{t("ob.permissions")}</T>
+              <T className="mt-stack text-muted-foreground">{t("ob.permHint")}</T>
+              <View className="mt-group gap-stack">
+                <NotificationPermissionCard />
+                {HealthConnect ? <HealthPermissionCard /> : null}
+                <Point sf="tray" md="inbox" title={t("ob.storage")} text={t("ob.storageText")} />
+                <Point sf="square.and.arrow.up" md="share" title={t("ob.export")} text={t("ob.exportText")} />
+              </View>
+            </View>
+          ) : null}
+
+          {step === 4 ? (
+            <View>
+              <Eyebrow className="text-primary">{t("ob.step", { n: 5, total: STEPS })}</Eyebrow>
               <T w="x" accessibilityRole="header" className="text-[34px] leading-[40px]" style={{ letterSpacing: -0.5 }}>{t("ob.go")}</T>
               <T className="mt-stack text-muted-foreground">{t("ob.goHint")}</T>
               <View className="mt-group gap-stack" accessibilityRole="radiogroup">

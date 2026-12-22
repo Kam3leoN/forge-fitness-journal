@@ -160,7 +160,7 @@ describe("historique", () => {
 import { heartSummary, zoneOf } from "./heart";
 import { platesPerSide } from "./plates";
 import { readPrefs } from "./prefs";
-import { buildRequest, isLocalHost, matchExercise, parseScan, readReply } from "./scan";
+import { matchExercise, parseScan } from "./scan";
 import { codeHash, sha256 } from "./sha256";
 import { fromKg, stepFor, toKg } from "./units";
 import { countInWeek, firstWeekday, startOfWeek, weekDays } from "./week";
@@ -262,22 +262,133 @@ describe("sheet scanner", () => {
     expect(matchExercise("Squat barre guidée", list)).toBe("b");
     expect(matchExercise("Curl", list)).toBeNull();
   });
-  test("each provider gets its own request, and the key never goes in the address", () => {
-    const image = { base64: "AAAA", mime: "image/jpeg" };
-    const claude = buildRequest({ kind: "anthropic", baseUrl: "https://api.anthropic.com/v1/", model: "m" }, "KEY", "p", image);
-    expect(claude.url).toBe("https://api.anthropic.com/v1/messages");
-    expect(claude.headers["x-api-key"]).toBe("KEY");
-    const gemini = buildRequest({ kind: "gemini", baseUrl: "https://g/v1beta", model: "m" }, "KEY", "p", image);
-    expect(gemini.url).toBe("https://g/v1beta/models/m:generateContent");
-    expect(gemini.url).not.toContain("KEY");
-    const local = buildRequest({ kind: "compatible", baseUrl: "http://192.168.1.10:11434/v1", model: "llava" }, "", "p", image);
-    expect(local.url).toBe("http://192.168.1.10:11434/v1/chat/completions");
-    expect(local.headers.Authorization).toBeUndefined();
-    expect(readReply("openai", { choices: [{ message: { content: "ok" } }] })).toBe("ok");
-    expect(readReply("gemini", {})).toBe("");
+});
+
+import { bmi, bmiBand, idealWeight, toHealthy } from "./bmi";
+import { newNights, newWeights, nightOf, nightsByDay } from "./health";
+import { chosenModel, fitsMemory, isModelUrl, MODELS } from "./models";
+import { addPlate, editPlate, removePlate, togglePlate } from "./plates";
+import { percentTable } from "./pr";
+import { buildPalette, channels, contrastRatio, DEFAULT_SEED } from "./scheme";
+
+describe("plates the user manages", () => {
+  const set = { all: [20, 10, 5], available: [20, 5] };
+  test("a plate the gym adds joins the set and is usable at once", () => {
+    expect(addPlate(set, 1.3)).toEqual({ all: [20, 10, 5, 1.3], available: [20, 5, 1.3] });
+    expect(addPlate(set, 10).all).toEqual([20, 10, 5]);
+    expect(addPlate(set, 0)).toEqual(set);
   });
-  test("a home server needs no warning, a public one does", () => {
-    expect(isLocalHost("http://192.168.1.10:11434/v1")).toBe(true);
-    expect(isLocalHost("https://api.openai.com/v1")).toBe(false);
+  test("a plate that disappeared leaves the set and the calculator", () => {
+    expect(removePlate(set, 20)).toEqual({ all: [10, 5], available: [5] });
+  });
+  test("a corrected weight keeps its place in use", () => {
+    expect(editPlate(set, 5, 1.25)).toEqual({ all: [20, 10, 1.25], available: [20, 1.25] });
+    expect(togglePlate(set, 10).available).toEqual([20, 10, 5]);
+    expect(togglePlate(set, 20).available).toEqual([5]);
+  });
+});
+
+describe("body mass index", () => {
+  test("80 kg at 180 cm is 24.7, in the healthy band", () => {
+    expect(Math.round((bmi(80, 180) ?? 0) * 10) / 10).toBe(24.7);
+    expect(bmiBand(24.7)).toBe("healthy");
+    expect(bmiBand(18.4)).toBe("under");
+    expect(bmiBand(25)).toBe("over");
+    expect(bmiBand(30)).toBe("obese");
+    expect(bmi(80, 0)).toBeNull();
+  });
+  test("the healthy range at 180 cm is 59.9 to 81 kg, ideal 71.3", () => {
+    expect(idealWeight(180, "H")).toEqual({ minKg: 59.9, maxKg: 81, idealKg: 71.3, lorentzKg: 72.5 });
+    expect(idealWeight(165, "F")?.lorentzKg).toBe(59);
+    expect(toHealthy(90, 180)).toBe(-9);
+    expect(toHealthy(55, 180)).toBe(4.9);
+    expect(toHealthy(70, 180)).toBe(0);
+  });
+});
+
+describe("nights and weight from a watch", () => {
+  const iso = (d: number, h: number, m = 0) => new Date(2026, 0, d, h, m).toISOString();
+  test("a night belongs to its wake-up day and leaves out the time awake", () => {
+    const night = nightOf({
+      start: iso(4, 23, 10),
+      end: iso(5, 7, 0),
+      stages: [
+        { start: iso(4, 23, 10), end: iso(5, 2, 10), stage: 4 },
+        { start: iso(5, 2, 10), end: iso(5, 2, 40), stage: 1 },
+        { start: iso(5, 2, 40), end: iso(5, 5, 0), stage: 5 },
+        { start: iso(5, 5, 0), end: iso(5, 7, 0), stage: 6 },
+      ],
+    });
+    expect(night).toEqual({ date: "2026-01-05", bedTime: "23:10", wakeTime: "07:00", totalMin: 440, lightMin: 180, deepMin: 140, remMin: 120, awakeMin: 30 });
+    expect(nightOf({ start: iso(4, 23, 0), end: iso(5, 6, 30) }).totalMin).toBe(450);
+  });
+  test("the longest sleep of a day is the night, and a typed night is never replaced", () => {
+    const nights = nightsByDay([{ start: iso(5, 14, 0), end: iso(5, 15, 30) }, { start: iso(4, 23, 0), end: iso(5, 7, 0) }, { start: iso(5, 23, 30), end: iso(6, 6, 30) }, { start: iso(6, 13, 0), end: iso(6, 13, 20) }]);
+    expect(nights.map((n) => [n.date, n.totalMin])).toEqual([["2026-01-06", 420], ["2026-01-05", 480]]);
+    expect(newNights(nights, [{ date: "2026-01-05" }]).map((n) => n.date)).toEqual(["2026-01-06"]);
+  });
+  test("the last weigh-in of a day is kept, only on days without a weight", () => {
+    const weights = [{ time: iso(5, 7), kg: 80.44 }, { time: iso(5, 20), kg: 81.06 }, { time: iso(6, 7), kg: 80 }];
+    expect(newWeights(weights, [{ date: "2026-01-06", weightKg: 79 }, { date: "2026-01-05", weightKg: null }])).toEqual([{ date: "2026-01-05", weightKg: 81.1 }]);
+  });
+});
+
+describe("models on the phone", () => {
+  test("the list offers Gemma 4 in two sizes, and a custom address must be an https .litertlm file", () => {
+    expect(MODELS.map((m) => m.id)).toEqual(["e2b", "e4b"]);
+    expect(chosenModel("e4b", "")?.name).toBe("Gemma 4 E4B");
+    expect(chosenModel("unknown", "")?.id).toBe("e2b");
+    expect(isModelUrl("https://huggingface.co/x/y/resolve/main/qwen.litertlm")).toBe(true);
+    expect(isModelUrl("http://example.com/qwen.litertlm")).toBe(false);
+    expect(isModelUrl("https://example.com/model.gguf")).toBe(false);
+    expect(chosenModel("custom", "https://example.com/a/My-Model.litertlm")?.name).toBe("My-Model");
+    expect(chosenModel("custom", "nope")).toBeNull();
+  });
+  test("a model is refused only when the phone clearly lacks the memory", () => {
+    expect(fitsMemory(MODELS[0], 5.4)).toBe(true);
+    expect(fitsMemory(MODELS[1], 5.4)).toBe(false);
+    expect(fitsMemory(MODELS[1], 0)).toBe(true);
+  });
+});
+
+describe("one-rep max shares", () => {
+  test("100 kg gives 100 % down to 50 %, rounded to the plate step", () => {
+    const table = percentTable(100);
+    expect(table[0]).toEqual({ percent: 100, weight: 100, reps: 1 });
+    expect(table.find((r) => r.percent === 75)).toEqual({ percent: 75, weight: 75, reps: 10 });
+    expect(table[table.length - 1].percent).toBe(50);
+    expect(percentTable(103)[1].weight).toBe(97.5);
+    expect(percentTable(0)).toEqual([]);
+  });
+});
+
+describe("theme colors", () => {
+  const spec = { seed: DEFAULT_SEED, variant: "tonalSpot" as const, contrast: 0 };
+  test("every role is a color, readable on its surface, in light and dark", () => {
+    for (const dark of [false, true]) {
+      const p = buildPalette(spec, dark);
+      for (const value of Object.values(p)) expect(value).toMatch(/^#[0-9a-f]{6}$/);
+      expect(contrastRatio(p.primary, p.primaryForeground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(p.background, p.foreground)).toBeGreaterThanOrEqual(7);
+      expect(contrastRatio(p.secondary, p.secondaryForeground)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(p.card, p.mutedForeground)).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(contrastRatio(buildPalette(spec, true).background, "#000000")).toBeLessThan(contrastRatio(buildPalette(spec, false).background, "#000000"));
+  });
+  test("the source color and the contrast change the result; a bad color falls back to the default", () => {
+    expect(buildPalette({ ...spec, seed: "#386a20" }, false).primary).not.toBe(buildPalette(spec, false).primary);
+    const high = buildPalette({ ...spec, contrast: 1 }, false);
+    const normal = buildPalette(spec, false);
+    expect(contrastRatio(high.primary, high.background)).toBeGreaterThan(contrastRatio(normal.primary, normal.background));
+    expect(buildPalette({ ...spec, seed: "blue" }, false)).toEqual(normal);
+    // The app's own palette keeps Trainable's blue-violet whatever the source color.
+    expect(buildPalette({ seed: "#386a20", variant: "featness", contrast: 1 }, false).primary).toBe("#3b55d0");
+    expect(channels("#3b55d0")).toBe("59 85 208");
+  });
+  test("options keep the theme the user chose", () => {
+    const prefs = readPrefs([{ id: "themeMode", value: "dark" }, { id: "themeSeed", value: "#386A20" }, { id: "themeVariant", value: "vibrant" }, { id: "themeContrast", value: "0.5" }, { id: "plateSetKg", value: "20,10,1.3" }], "fr-FR");
+    expect(prefs).toMatchObject({ themeMode: "dark", themeSeed: "#386a20", themeVariant: "vibrant", themeContrast: 0.5 });
+    expect(prefs.plateSetKg).toEqual([25, 20, 15, 10, 5, 2.5, 1.3, 1.25]);
+    expect(readPrefs([], "en-US")).toMatchObject({ themeMode: "system", themeSeed: "#3b55d0", themeVariant: "featness", themeContrast: 0, aiModel: "e2b" });
   });
 });

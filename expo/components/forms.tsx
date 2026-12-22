@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { Field } from "@/components/m3";
 import { fromKg } from "@/lib/engine/units";
-import { num, parseNum, typedKg, wUnit } from "@/lib/format";
+import { numFine as num, parseNum, typedKg, wUnit } from "@/lib/format";
 
 interface NumberFieldProps {
   label: string;

@@ -8,13 +8,12 @@ import {
   GoogleSansFlex_700Bold,
   GoogleSansFlex_800ExtraBold,
 } from "@expo-google-fonts/google-sans-flex";
-import Constants from "expo-constants";
 import { useFonts } from "expo-font";
 import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme } from "nativewind";
 import { useEffect, useLayoutEffect } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState, Platform, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { LovablePreviewErrorReporter } from "../components/lovable-preview-error-reporter";
@@ -29,20 +28,19 @@ import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { initStore, useData } from "../lib/db/store";
 import { setHapticsEnabled } from "../lib/haptics";
+import { importHealth } from "../lib/healthSync";
 import { t } from "../lib/i18n";
 import { applyLocale } from "../lib/locale";
 import { lockNow, useLocked } from "../lib/lock";
 import { RestNotifier } from "../lib/notify";
 import { usePrefs } from "../lib/prefs";
-import { navigationThemes, useAppColorScheme, useThemeColors } from "../lib/theme";
+import { cssVariables, useAppColorScheme, useNavigationTheme, useThemeColors, useThemeVars } from "../lib/theme";
 import { ToastHost, useToast } from "../components/ui/Toast";
 
 // Only Quick view has a document; the phone's type check has no DOM types.
 declare const document: {
-  documentElement: { classList: { toggle(token: string, force?: boolean): void } };
+  documentElement: { classList: { toggle(token: string, force?: boolean): void }; style: { setProperty(name: string, value: string): void } };
 };
-
-const userInterfaceStyle = Constants.expoConfig?.userInterfaceStyle ?? "light";
 
 // A screen opened directly by a reload gets the home screen under it, so back works.
 // Resolved from existing routes: an anchor naming a missing route throws on launch.
@@ -75,6 +73,8 @@ export default function RootLayout() {
   const scheme = useAppColorScheme();
   const entranceReady = useEntranceReady();
   const colors = useThemeColors();
+  const themeVars = useThemeVars();
+  const navigationTheme = useNavigationTheme();
   const { ready, saveFailed, settings } = useData();
   const onboarded = settings.some((s) => s.id === "onboarded");
   const toast = useToast();
@@ -105,20 +105,26 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
+    // Nights and weigh-ins the watch wrote since the last visit join the journal.
+    if (ready && onboarded && prefs.healthSync) void importHealth(14).catch(() => undefined);
+  }, [ready, onboarded, prefs.healthSync]);
+
+  useEffect(() => {
     if (saveFailed) toast.show({ message: t("toast.saveFailed"), duration: 8000 });
   }, [saveFailed, toast]);
 
   useLayoutEffect(() => {
-    // Native applies app.json's userInterfaceStyle itself; on web nothing reads it, so seed NativeWind's store.
-    if (Platform.OS !== "web") return;
-    colorScheme.set(userInterfaceStyle === "automatic" ? "system" : userInterfaceStyle);
-  }, []);
+    // The appearance the user chose; "system" follows the phone.
+    colorScheme.set(prefs.themeMode);
+  }, [prefs.themeMode]);
 
   useLayoutEffect(() => {
     // NativeWind's web store follows the OS while unpinned but only toggles <html>'s `dark` class from set().
     if (Platform.OS !== "web") return;
     document.documentElement.classList.toggle("dark", scheme === "dark");
-  }, [scheme]);
+    // The page behind the app takes the theme too.
+    for (const [name, value] of Object.entries(cssVariables(colors))) document.documentElement.style.setProperty(name, value);
+  }, [scheme, colors]);
 
   // A few milliseconds on Android and web, while storage answers which screens have had their entrance.
   if (!entranceReady || !ready || (!fontsLoaded && !fontError)) return null;
@@ -137,10 +143,11 @@ export default function RootLayout() {
     // Native gesture components need this root, and Expo Router does not provide it.
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <View style={[{ flex: 1 }, themeVars]}>
         <LovablePreviewErrorReporter>
           <LovablePreviewSafeArea>
             <LovableSimulatorGuard>
-              <ThemeProvider value={navigationThemes[scheme]}>
+              <ThemeProvider value={navigationTheme}>
                 <LovablePreviewTextSelection />
                 <ReduceMotionSync />
                 <OSBridge />
@@ -167,6 +174,12 @@ export default function RootLayout() {
                       <Stack.Screen name="recovery" options={{ ...pushed, title: t("nav.recovery") }} />
                       <Stack.Screen name="settings" options={{ ...pushed, title: t("nav.settings") }} />
                       <Stack.Screen name="ai" options={{ ...pushed, title: t("nav.ai") }} />
+                      <Stack.Screen name="theme" options={{ ...pushed, title: t("nav.theme") }} />
+                      <Stack.Screen name="health" options={{ ...pushed, title: t("nav.health") }} />
+                      <Stack.Screen name="bmi" options={{ ...pushed, title: t("nav.bmi") }} />
+                      <Stack.Screen name="routines" options={{ ...pushed, title: t("nav.routines") }} />
+                      <Stack.Screen name="routine/[id]" options={{ ...pushed, title: t("nav.routine") }} />
+                      <Stack.Screen name="onerm" options={{ ...pushed, title: t("nav.onerm") }} />
                       <Stack.Screen name="scan" options={{ ...pushed, title: t("nav.scan") }} />
                     </Stack>
                   </ExpandHost>
@@ -176,6 +189,7 @@ export default function RootLayout() {
             </LovableSimulatorGuard>
           </LovablePreviewSafeArea>
         </LovablePreviewErrorReporter>
+        </View>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
