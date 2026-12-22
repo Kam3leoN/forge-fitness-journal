@@ -24,7 +24,7 @@ const REASON = { debut: "", charge: "on monte la charge", reps: "une répétitio
 const RECORD = { "1rm": "1RM estimé", reps: "Charge record", tonnage: "Tonnage record", densite: "Densité record" };
 
 const targetText = (t: OverloadTarget) => `${num(t.weightKg)} kg × ${t.reps}`;
-const restText = (sec: number) => (sec >= 60 ? `${Math.floor(sec / 60)} min ${String(sec % 60).padStart(2, "0")}` : `${sec} s`);
+const restText = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 const machineLine = (e: Exercise) => [e.seat && `siège ${e.seat}`, e.backrest && `dossier ${e.backrest}`, e.grip, e.range].filter(Boolean).join(" · ");
 
 export default function SessionScreen() {
@@ -72,6 +72,19 @@ function StatStrip({ session, live }: { session: Session; live: boolean }) {
   const data = useData();
   const now = useNow("minute");
   const stats = sessionStats(data, session, now);
+  if (live) {
+    // Pendant la séance, les chiffres tiennent sur une ligne : la place est pour les séries.
+    return (
+      <View className="flex-row items-end gap-inset rounded-card bg-card px-inset py-item">
+        <Figure className="flex-1" value={num(stats.tonnageKg)} unit="kg" label="tonnage" size={22} />
+        <View>
+          <LiveTime date={new Date(session.startedAt)} format="timer" size={22} weight="heavy" />
+          <T className="text-[13px] leading-[18px] text-muted-foreground">durée</T>
+        </View>
+        <Figure value={stats.avgRestSec ? restText(stats.avgRestSec) : "–"} label="repos moyen" size={22} />
+      </View>
+    );
+  }
   return (
     <Panel>
       <Eyebrow>Tonnage de la séance</Eyebrow>
@@ -81,7 +94,7 @@ function StatStrip({ session, live }: { session: Session; live: boolean }) {
       </View>
       <View className="mt-stack flex-row gap-inset">
         <View className="flex-1">
-          {live ? <LiveTime date={new Date(session.startedAt)} format="timer" size={22} weight="heavy" /> : <Figure value={num(Math.round(stats.minutes))} unit="min" size={22} />}
+          <Figure value={num(Math.round(stats.minutes))} unit="min" size={22} />
           <T className="text-[13px] leading-[18px] text-muted-foreground">durée</T>
         </View>
         <Figure className="flex-1" value={num(stats.density)} unit="kg/min" label="densité" size={22} />

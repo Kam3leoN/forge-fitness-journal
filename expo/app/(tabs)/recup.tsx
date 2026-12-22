@@ -71,7 +71,7 @@ export default function RecoveryScreen() {
               <Figure value={lastNight ? formatDuration(lastNight.totalMin) : "–"} label="dernière nuit" size={22} />
             </Panel>
             <Panel className="flex-1">
-              <Figure value={avgRest ? `${Math.floor(avgRest / 60)} min ${String(avgRest % 60).padStart(2, "0")}` : "–"} label="repos entre séries" size={22} />
+              <Figure value={avgRest ? `${Math.floor(avgRest / 60)}:${String(avgRest % 60).padStart(2, "0")}` : "–"} label="repos entre séries" size={22} />
             </Panel>
           </View>
           <T w="b" accessibilityRole="header" className="mb-item mt-group text-[22px] leading-[28px]">Journal</T>

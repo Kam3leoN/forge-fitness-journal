@@ -152,7 +152,7 @@ export default function SessionsScreen() {
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Séance du ${dayLabel(start, now)}, ${tonnes(item.kg)}`}
+        accessibilityLabel={`Séance, ${dayLabel(start, now)}, ${tonnes(item.kg)}`}
         onPress={() => router.push(`/session/${item.session.id}`)}
         className="mb-stack min-h-[84px] flex-row items-center gap-item rounded-card bg-card p-item active:opacity-80"
       >
