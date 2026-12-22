@@ -9,6 +9,7 @@ import { newId, put, useData } from "@/lib/db/store";
 import { formatDuration, parseClock, sleepDuration } from "@/lib/engine/time";
 import { clock } from "@/lib/format";
 import { success } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { usePushedContent } from "@/lib/screen";
 
 function at(text: string): Date {
@@ -39,14 +40,14 @@ export default function SleepForm() {
 
   return (
     <ScrollView className="flex-1 bg-background" contentContainerStyle={content} contentInsetAdjustmentBehavior="automatic">
-      <T w="m" className="text-[15px] text-muted-foreground">Temps de sommeil</T>
+      <T w="m" className="text-[15px] text-muted-foreground">{t("sleep.total")}</T>
       <T w="x" className="text-[64px] leading-[76px]" style={{ letterSpacing: -2, fontVariant: ["tabular-nums"] }}>{formatDuration(total)}</T>
       <View className="mt-inset rounded-card bg-card px-inset py-stack">
-        <DateField label="Jour du lever" value={date} onChange={setDate} />
-        <DateField label="Coucher" mode="time" value={bed} onChange={setBed} />
-        <DateField label="Lever" mode="time" value={wake} onChange={setWake} />
+        <DateField label={t("sleep.wakeDay")} value={date} onChange={setDate} />
+        <DateField label={t("sleep.bed")} mode="time" value={bed} onChange={setBed} />
+        <DateField label={t("sleep.wake")} mode="time" value={wake} onChange={setWake} />
       </View>
-      <Pill className="mt-group" size="lg" label="Enregistrer la nuit" icon={{ sf: "checkmark", md: "check" }} onPress={save} />
+      <Pill className="mt-group" size="lg" label={t("sleep.save")} icon={{ sf: "checkmark", md: "check" }} onPress={save} />
     </ScrollView>
   );
 }

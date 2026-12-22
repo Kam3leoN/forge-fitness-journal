@@ -10,19 +10,22 @@ export function setsCSV(data: Pick<Data, "sets" | "sessions" | "exercises">): st
       const session = data.sessions.find((x) => x.id === s.sessionId);
       const exercise = data.exercises.find((x) => x.id === s.exerciseId);
       return {
-        seance_debut: session?.startedAt ?? "",
-        seance_fin: session?.endedAt ?? "",
-        exercice: exercise?.name ?? "",
-        serie_heure: s.doneAt,
+        session_start: session?.startedAt ?? "",
+        session_end: session?.endedAt ?? "",
+        exercise: exercise?.name ?? "",
+        set_time: s.doneAt,
         reps: s.reps,
-        poids_kg: s.weightKg,
+        weight_kg: s.weightKg,
         tonnage_kg: setTonnage(s),
-        repos_s: s.restSec,
+        rest_s: s.restSec,
+        rpe: s.rpe ?? "",
+        avg_heart_rate: session?.avgHr ?? "",
+        max_heart_rate: session?.maxHr ?? "",
       };
     });
-  return toCSV(rows, ["seance_debut", "seance_fin", "exercice", "serie_heure", "reps", "poids_kg", "tonnage_kg", "repos_s"]);
+  return toCSV(rows, ["session_start", "session_end", "exercise", "set_time", "reps", "weight_kg", "tonnage_kg", "rest_s", "rpe", "avg_heart_rate", "max_heart_rate"]);
 }
 
 export function fullJSON(data: Omit<Data, "snapshots">): string {
-  return toJSON({ application: "Featness", version: 1, exportedAt: new Date().toISOString(), ...data });
+  return toJSON({ application: "Featness", version: 2, exportedAt: new Date().toISOString(), ...data, settings: data.settings.filter((s) => !s.id.startsWith("lock")) });
 }

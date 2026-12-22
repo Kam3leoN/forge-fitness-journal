@@ -26,6 +26,11 @@ export interface Session {
   startedAt: string;
   endedAt: string | null;
   note: string;
+  /** Heart rate read from Health Connect once the session is over. */
+  avgHr?: number | null;
+  maxHr?: number | null;
+  /** Seconds in zones 1 to 5, as JSON. */
+  hrZones?: string | null;
 }
 
 export interface SetRow {
@@ -37,6 +42,8 @@ export interface SetRow {
   doneAt: string;
   /** Repos pris avant cette série, en secondes (0 pour la première). */
   restSec: number;
+  /** Perceived effort, 6 to 10; null when not rated. */
+  rpe?: number | null;
 }
 
 export interface BodyEntry {
@@ -72,6 +79,7 @@ export interface RecoveryEntry {
   soreness: number;
   energy: number;
   note: string;
+  distanceKm?: number | null;
 }
 
 export interface Snapshot {
@@ -112,14 +120,14 @@ export const emptyData = (): Data => ({
 type ColumnType = "TEXT" | "REAL" | "INTEGER";
 
 /** Colonnes SQLite de chaque table ; `id` est toujours la clé primaire. */
-export const SCHEMA: { [T in TableName]: Record<keyof Data[T][number] & string, ColumnType> } = {
+export const SCHEMA: { [T in TableName]: Record<keyof Required<Data[T][number]> & string, ColumnType> } = {
   exercises: {
     id: "TEXT", name: "TEXT", kind: "TEXT", muscle: "TEXT", repMin: "INTEGER", repMax: "INTEGER", incrementKg: "REAL",
     restSec: "INTEGER", seat: "TEXT", backrest: "TEXT", grip: "TEXT", range: "TEXT", machineNotes: "TEXT",
     pain: "INTEGER", mobility: "INTEGER", bodyNotes: "TEXT",
   },
-  sessions: { id: "TEXT", startedAt: "TEXT", endedAt: "TEXT", note: "TEXT" },
-  sets: { id: "TEXT", sessionId: "TEXT", exerciseId: "TEXT", reps: "INTEGER", weightKg: "REAL", doneAt: "TEXT", restSec: "INTEGER" },
+  sessions: { id: "TEXT", startedAt: "TEXT", endedAt: "TEXT", note: "TEXT", avgHr: "INTEGER", maxHr: "INTEGER", hrZones: "TEXT" },
+  sets: { id: "TEXT", sessionId: "TEXT", exerciseId: "TEXT", reps: "INTEGER", weightKg: "REAL", doneAt: "TEXT", restSec: "INTEGER", rpe: "REAL" },
   body: {
     id: "TEXT", date: "TEXT", weightKg: "REAL", neckCm: "REAL", chestCm: "REAL", armCm: "REAL", forearmCm: "REAL",
     wristCm: "REAL", waistCm: "REAL", hipsCm: "REAL", thighCm: "REAL", calfCm: "REAL",
@@ -127,7 +135,7 @@ export const SCHEMA: { [T in TableName]: Record<keyof Data[T][number] & string, 
   sleep: { id: "TEXT", date: "TEXT", bedTime: "TEXT", wakeTime: "TEXT", totalMin: "INTEGER" },
   recovery: {
     id: "TEXT", date: "TEXT", kind: "TEXT", activity: "TEXT", durationMin: "INTEGER", soreness: "INTEGER",
-    energy: "INTEGER", note: "TEXT",
+    energy: "INTEGER", note: "TEXT", distanceKm: "REAL",
   },
   snapshots: { id: "TEXT", createdAt: "TEXT", payload: "TEXT" },
   settings: { id: "TEXT", value: "TEXT" },

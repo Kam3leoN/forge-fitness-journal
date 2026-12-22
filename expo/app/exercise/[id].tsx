@@ -1,29 +1,31 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 
-import { NumberField } from "@/components/forms";
+import { NumberField, WeightField } from "@/components/forms";
 import { Eyebrow, Field, InfoRow, Panel, Pill, Scale, SectionTitle, T } from "@/components/m3";
 import { SegmentedControl } from "@/components/native";
 import { put, useData } from "@/lib/db/store";
 import type { Exercise } from "@/lib/db/types";
-import { dayLabel, num } from "@/lib/format";
+import { dayLabel, weight } from "@/lib/format";
+import { t, tn } from "@/lib/i18n";
+import { usePrefs } from "@/lib/prefs";
 import { keyboardScrollProps } from "@/lib/motion";
 import { usePushedContent } from "@/lib/screen";
 import { exerciseHistory, exerciseRecords, heaviestSet, oneRmTrend, overloadFor } from "@/lib/stats";
 
-const REASON = { debut: "", charge: "Toutes tes séries ont atteint le haut de la fourchette : on monte la charge.", reps: "Même charge, une répétition de plus.", allegement: "Tu es passé sous la fourchette : on allège pour repartir proprement." };
 
 export default function ExerciseScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const data = useData();
   const content = usePushedContent();
+  const prefs = usePrefs();
   const exercise = data.exercises.find((e) => e.id === id);
 
   if (!exercise) {
     return (
       <View className="flex-1 items-center justify-center gap-item bg-background p-margin">
-        <T className="text-center text-muted-foreground">Cet exercice n'existe plus.</T>
-        <Pill label="Retour" onPress={() => router.back()} />
+        <T className="text-center text-muted-foreground">{t("exercise.gone")}</T>
+        <Pill label={t("common.back")} onPress={() => router.back()} />
       </View>
     );
   }
@@ -43,41 +45,41 @@ export default function ExerciseScreen() {
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
       <Stack.Screen options={{ title: exercise.name }} />
       <ScrollView className="flex-1 bg-background" contentContainerStyle={content} contentInsetAdjustmentBehavior="automatic" {...keyboardScrollProps}>
-        {next ? (
+        {next && prefs.suggestions ? (
           <Panel tone="primary">
-            <Eyebrow className="text-primary-foreground">Prochaine surcharge</Eyebrow>
+            <Eyebrow className="text-primary-foreground">{t("exercise.next")}</Eyebrow>
             <T w="x" className="text-[44px] leading-[52px] text-primary-foreground" style={{ letterSpacing: -1, fontVariant: ["tabular-nums"] }}>
-              {`${num(next.weightKg)} kg × ${next.reps}`}
+              {`${weight(next.weightKg)} × ${next.reps}`}
             </T>
-            <T className="text-[15px] leading-[20px] text-primary-foreground">{REASON[next.reason]}</T>
+            <T className="text-[15px] leading-[20px] text-primary-foreground">{next.reason === "debut" ? "" : t(`reasonLong.${next.reason}`)}</T>
           </Panel>
-        ) : (
+        ) : !best ? (
           <Panel>
-            <T className="text-muted-foreground">Fais cet exercice une première fois : tes records et ta prochaine charge s'affichent ici.</T>
+            <T className="text-muted-foreground">{t("exercise.firstTime")}</T>
           </Panel>
-        )}
+        ) : null}
 
         {best ? (
           <Panel className="mt-item">
-            <Eyebrow>Records</Eyebrow>
-            <InfoRow first label="Série la plus lourde" value={`${num(best.weightKg)} kg × ${best.reps}`} />
-            <InfoRow label="Meilleur 1RM estimé" value={`${num(records.best1RM)} kg`} />
-            <InfoRow label="Meilleur tonnage en séance" value={`${num(records.bestSessionTonnage)} kg`} />
-            <InfoRow label="Meilleure densité" value={`${num(records.bestDensity)} kg/min`} />
+            <Eyebrow>{t("exercise.records")}</Eyebrow>
+            <InfoRow first label={t("exercise.heaviest")} value={`${weight(best.weightKg)} × ${best.reps}`} />
+            <InfoRow label={t("exercise.best1rm")} value={weight(records.best1RM)} />
+            <InfoRow label={t("exercise.bestTonnage")} value={weight(records.bestSessionTonnage)} />
+            <InfoRow label={t("exercise.bestDensity")} value={`${weight(records.bestDensity)}/min`} />
             {byReps.map((row) => (
-              <InfoRow key={row.reps} label={`Meilleur sur ${row.reps} reps`} value={`${num(row.weightKg)} kg`} detail={`${num(row.tonnageKg)} kg de tonnage`} />
+              <InfoRow key={row.reps} label={t("exercise.bestAt", { n: row.reps })} value={weight(row.weightKg)} detail={t("exercise.tonnageDetail", { weight: weight(row.tonnageKg) })} />
             ))}
             <T className="mt-stack text-[15px] leading-[20px] text-muted-foreground">
-              {`${history.length} ${history.length > 1 ? "séances" : "séance"} · ${setCount} séries · dernière ${dayLabel(new Date(history[history.length - 1].startedAt))}`}
+              {t("exercise.summary", { sessions: tn("sessions", history.length), sets: tn("sets", setCount), day: dayLabel(new Date(history[history.length - 1].startedAt)) })}
             </T>
           </Panel>
         ) : null}
 
         {trend.length > 1 ? (
           <Panel className="mt-item">
-            <Eyebrow>Progression du 1RM estimé</Eyebrow>
-            <T w="x" className="text-[28px] leading-[34px]" style={{ fontVariant: ["tabular-nums"] }}>{`${num(trend[trend.length - 1].value)} kg`}</T>
-            <View className="mt-item h-[96px] flex-row items-end gap-inline" accessibilityLabel={`1RM estimé sur les ${trend.length} dernières séances, de ${num(trend[0].value)} à ${num(trend[trend.length - 1].value)} kilos`}>
+            <Eyebrow>{t("exercise.trend")}</Eyebrow>
+            <T w="x" className="text-[28px] leading-[34px]" style={{ fontVariant: ["tabular-nums"] }}>{weight(trend[trend.length - 1].value)}</T>
+            <View className="mt-item h-[96px] flex-row items-end gap-inline" accessibilityLabel={t("exercise.trendA11y", { n: trend.length, from: weight(trend[0].value), to: weight(trend[trend.length - 1].value) })}>
               {trend.map((t) => (
                 <View key={t.startedAt} className="flex-1 rounded-full bg-primary" style={{ height: 16 + ((t.value - trendMin) / Math.max(1, trendMax - trendMin)) * 80 }} />
               ))}
@@ -89,46 +91,46 @@ export default function ExerciseScreen() {
           </Panel>
         ) : null}
 
-        <SectionTitle>Exercice</SectionTitle>
+        <SectionTitle>{t("common.exercise")}</SectionTitle>
         <View className="gap-stack">
-          <Field label="Nom" value={exercise.name} onChangeText={(name) => save({ name })} />
+          <Field label={t("exercise.name")} value={exercise.name} onChangeText={(name) => save({ name })} />
           <SegmentedControl
-            options={[{ label: "Machine", value: "machine" }, { label: "Poids libre", value: "libre" }]}
+            options={[{ label: t("exercise.machine"), value: "machine" }, { label: t("exercise.free"), value: "libre" }]}
             value={exercise.kind}
             onChange={(kind) => save({ kind })}
           />
-          <Field label="Muscle" value={exercise.muscle} onChangeText={(muscle) => save({ muscle })} />
+          <Field label={t("exercise.muscle")} value={exercise.muscle} onChangeText={(muscle) => save({ muscle })} />
         </View>
 
-        <SectionTitle>Progression</SectionTitle>
+        <SectionTitle>{t("exercise.progression")}</SectionTitle>
         <View className="gap-stack">
           <View className="flex-row gap-stack">
-            <NumberField className="flex-1" integer label="Reps mini" value={exercise.repMin} onCommit={(v) => v && save({ repMin: v })} />
-            <NumberField className="flex-1" integer label="Reps maxi" value={exercise.repMax} onCommit={(v) => v && save({ repMax: Math.max(v, exercise.repMin) })} />
+            <NumberField className="flex-1" integer label={t("exercise.repMin")} value={exercise.repMin} onCommit={(v) => v && save({ repMin: v })} />
+            <NumberField className="flex-1" integer label={t("exercise.repMax")} value={exercise.repMax} onCommit={(v) => v && save({ repMax: Math.max(v, exercise.repMin) })} />
           </View>
           <View className="flex-row gap-stack">
-            <NumberField className="flex-1" label="Saut de charge" unit="kg" value={exercise.incrementKg} onCommit={(v) => v && save({ incrementKg: v })} />
-            <NumberField className="flex-1" integer label="Repos de base" unit="s" value={exercise.restSec || null} onCommit={(v) => save({ restSec: v ?? 0 })} />
+            <WeightField className="flex-1" label={t("exercise.increment")} value={exercise.incrementKg} onCommit={(v) => v && save({ incrementKg: v })} />
+            <NumberField className="flex-1" integer label={t("exercise.baseRest")} unit="s" value={exercise.restSec || null} onCommit={(v) => save({ restSec: v ?? 0 })} />
           </View>
-          <T className="text-[13px] leading-[18px] text-muted-foreground">Sans repos de base, le minuteur le choisit selon tes répétitions.</T>
+          <T className="text-[13px] leading-[18px] text-muted-foreground">{t("exercise.restHint")}</T>
         </View>
 
-        <SectionTitle>Réglages de machine</SectionTitle>
+        <SectionTitle>{t("exercise.machineSettings")}</SectionTitle>
         <View className="gap-stack">
           <View className="flex-row gap-stack">
-            <Field className="flex-1" label="Siège" value={exercise.seat} onChangeText={(seat) => save({ seat })} />
-            <Field className="flex-1" label="Dossier" value={exercise.backrest} onChangeText={(backrest) => save({ backrest })} />
+            <Field className="flex-1" label={t("exercise.seat")} value={exercise.seat} onChangeText={(seat) => save({ seat })} />
+            <Field className="flex-1" label={t("exercise.backrest")} value={exercise.backrest} onChangeText={(backrest) => save({ backrest })} />
           </View>
-          <Field label="Poignées et prise" value={exercise.grip} onChangeText={(grip) => save({ grip })} />
-          <Field label="Amplitude" value={exercise.range} onChangeText={(range) => save({ range })} />
-          <Field label="Autres réglages" value={exercise.machineNotes} onChangeText={(machineNotes) => save({ machineNotes })} multiline />
+          <Field label={t("exercise.grip")} value={exercise.grip} onChangeText={(grip) => save({ grip })} />
+          <Field label={t("exercise.range")} value={exercise.range} onChangeText={(range) => save({ range })} />
+          <Field label={t("exercise.otherSettings")} value={exercise.machineNotes} onChangeText={(machineNotes) => save({ machineNotes })} multiline />
         </View>
 
-        <SectionTitle>Observations corporelles</SectionTitle>
+        <SectionTitle>{t("exercise.bodyNotes")}</SectionTitle>
         <View className="gap-inset">
-          <Scale label="Douleur ou gêne" value={exercise.pain} onChange={(pain) => save({ pain })} />
-          <Scale label="Mobilité" value={exercise.mobility} onChange={(mobility) => save({ mobility })} />
-          <Field label="Sensations" value={exercise.bodyNotes} onChangeText={(bodyNotes) => save({ bodyNotes })} multiline />
+          <Scale label={t("exercise.pain")} value={exercise.pain} onChange={(pain) => save({ pain })} />
+          <Scale label={t("exercise.mobility")} value={exercise.mobility} onChange={(mobility) => save({ mobility })} />
+          <Field label={t("exercise.feel")} value={exercise.bodyNotes} onChangeText={(bodyNotes) => save({ bodyNotes })} multiline />
         </View>
       </ScrollView>
     </KeyboardAvoidingView>

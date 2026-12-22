@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 import { clearFallback, fallbackDriver } from "./fallback";
-import { catalog, sampleData } from "./seed";
+import { readPrefs } from "../engine/prefs";
+import { deviceLocale } from "../locale";
+import { catalog, relabel, sampleData } from "./seed";
 import { openSqliteDriver } from "./sqlite";
 import { type Data, type Driver, emptyData, type Session, type TableName, TABLES } from "./types";
 
@@ -42,6 +44,9 @@ export function newId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${(counter++).toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
 }
 
+/** The language in use: the chosen one, otherwise the phone's. */
+const currentLang = () => readPrefs(state.settings, deviceLocale()).lang;
+
 const isEmpty = (d: Data) => d.settings.length === 0 && d.sessions.length === 0 && d.exercises.length === 0;
 
 export function initStore(): Promise<void> {
@@ -64,7 +69,7 @@ export function initStore(): Promise<void> {
       }
     }
     if (isEmpty(data)) {
-      data = sampleData(new Date());
+      data = sampleData(new Date(), currentLang());
       await driver.replace(data);
     }
     set({ ...data, ready: true, storage: driver.kind });
@@ -132,7 +137,7 @@ export async function replaceAll(data: Data) {
 /** Efface les exemples : il reste le catalogue d'exercices, le profil et les instantanés. */
 export function clearSamples() {
   const settings = state.settings.filter((s) => s.id !== "sample" && s.id !== "rest" && !s.id.startsWith("draft:"));
-  return replaceAll({ ...emptyData(), exercises: catalog(), settings, snapshots: state.snapshots });
+  return replaceAll({ ...emptyData(), exercises: catalog(currentLang()), settings, snapshots: state.snapshots });
 }
 
 /** Tout sauf les instantanés eux-mêmes. */
@@ -150,5 +155,21 @@ export async function restoreSnapshot(id: string) {
   const snap = state.snapshots.find((s) => s.id === id);
   if (!snap) return;
   const data = JSON.parse(snap.payload) as Omit<Data, "snapshots">;
-  await replaceAll({ ...emptyData(), ...data, snapshots: state.snapshots });
+  // The lock belongs to the phone as it is now: an older copy never turns it off or on.
+  const isLock = (s: { id: string }) => s.id.startsWith("lock");
+  const settings = [...(data.settings ?? []).filter((s) => !isLock(s)), ...state.settings.filter(isLock)];
+  await replaceAll({ ...emptyData(), ...data, settings, snapshots: state.snapshots });
+}
+
+/** Changes the language; catalog exercises still under their original name follow it. */
+export function setLanguage(lang: "auto" | "en" | "fr") {
+  const before = currentLang();
+  setSetting("lang", lang);
+  const after = currentLang();
+  if (before !== after) for (const e of relabel(state.exercises, before, after)) put("exercises", e);
+}
+
+/** Back to a phone that has never opened the app: every table emptied. */
+export function eraseEverything() {
+  return replaceAll(sampleData(new Date(), readPrefs([], deviceLocale()).lang));
 }

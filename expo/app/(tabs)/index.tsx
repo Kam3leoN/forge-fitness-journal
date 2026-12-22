@@ -8,10 +8,12 @@ import { useToast } from "@/components/ui/Toast";
 import { clearSamples, getData, replaceAll, useData } from "@/lib/db/store";
 import type { Data } from "@/lib/db/types";
 import { suggestNextSession } from "@/lib/engine/time";
-import { clock, dayLabel, minutesLabel, monthLabel, num, tonnes, weekdayLong, weekdayShort } from "@/lib/format";
+import { bigWeight, clock, dayLabel, minutesLabel, monthLabel, weekdayLong, weekdayShort, weight, wNum, wUnit } from "@/lib/format";
+import { t, tn } from "@/lib/i18n";
+import { usePrefs } from "@/lib/prefs";
 import { stopRest, useRestTimer } from "@/lib/restTimer";
 import { useTabContent } from "@/lib/screen";
-import { type HistoryItem, historyItems, sessionOrder, sessionStats, weekTonnage } from "@/lib/stats";
+import { type HistoryItem, historyItems, sessionOrder, sessionStats, weekSessions, weekTonnage } from "@/lib/stats";
 import { tabAction } from "@/lib/tabs";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -23,21 +25,23 @@ export default function SessionsScreen() {
   const toast = useToast();
   const c = useThemeColors();
   const rest = useRestTimer();
+  const prefs = usePrefs();
 
   const open = data.sessions.find((s) => !s.endedAt);
   const items = historyItems(data, now);
   const done = data.sessions.filter((s) => s.endedAt);
   const next = suggestNextSession(done.map((s) => new Date(s.startedAt)), now);
-  const week = weekTonnage(data, now);
+  const week = weekTonnage(data, now, prefs.firstWeekday);
   const weekMax = Math.max(1, ...week.map((d) => d.kg));
   const weekTotal = week.reduce((n, d) => n + d.kg, 0);
-  const weekCount = week.filter((d) => d.kg > 0).length;
+  const weekCount = weekSessions(data, now, prefs.firstWeekday);
+  const goalReached = weekCount >= prefs.weeklyGoal;
   const isSample = data.settings.some((s) => s.id === "sample");
 
   const clear = () => {
     const { ready: _r, storage: _s, saveFailed: _f, ...before } = getData();
     void clearSamples();
-    toast.show({ message: "Exemples effacés", action: { label: "Annuler", onPress: () => void replaceAll(before as Data) } });
+    toast.show({ message: t("home.samplesCleared"), action: { label: t("common.undo"), onPress: () => void replaceAll(before as Data) } });
   };
 
   const live = () => {
@@ -50,16 +54,16 @@ export default function SessionsScreen() {
     const position = Math.max(0, order.indexOf(lastId ?? ""));
     const resting = rest && new Date(rest.to).getTime() > now.getTime() - 60000;
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel="Reprendre la séance en cours" onPress={() => router.push(`/session/${open.id}`)} className="active:opacity-90">
+      <Pressable accessibilityRole="button" accessibilityLabel={t("home.resume")} onPress={() => router.push(`/session/${open.id}`)} className="active:opacity-90">
         <Panel tone="primary">
           <View className="flex-row items-start gap-item">
             <View className="flex-1">
               <View className="flex-row items-center gap-stack">
                 <View className="h-[8px] w-[8px] rounded-full bg-primary-foreground" />
-                <Eyebrow className="text-primary-foreground">En cours</Eyebrow>
+                <Eyebrow className="text-primary-foreground">{t("home.live")}</Eyebrow>
                 <LiveTime date={new Date(open.startedAt)} format="timer" size={13} weight="bold" color={c.primaryForeground} />
               </View>
-              <T w="x" numberOfLines={2} className="mt-inline text-[28px] leading-[34px] text-primary-foreground">{current?.name ?? "Séance"}</T>
+              <T w="x" numberOfLines={2} className="mt-inline text-[28px] leading-[34px] text-primary-foreground">{current?.name ?? t("common.session")}</T>
             </View>
             <View className="h-[56px] w-[56px] items-center justify-center rounded-full bg-primary-foreground">
               <Icon sf="play" md="play_arrow" size={28} color={c.primary} />
@@ -69,12 +73,12 @@ export default function SessionsScreen() {
             {resting && rest ? (
               <View className="flex-row items-baseline gap-stack">
                 <Countdown to={new Date(rest.to)} size={34} weight="heavy" color={c.primaryForeground} onEnd={stopRest} />
-                <Eyebrow className="text-primary-foreground">Repos</Eyebrow>
+                <Eyebrow className="text-primary-foreground">{t("home.rest")}</Eyebrow>
               </View>
             ) : (
               <View className="flex-row items-baseline gap-inline">
-                <T w="x" className="text-[34px] leading-[40px] text-primary-foreground" style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.5 }}>{num(stats.tonnageKg)}</T>
-                <T w="sb" className="text-primary-foreground">kg soulevés</T>
+                <T w="x" className="text-[34px] leading-[40px] text-primary-foreground" style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.5 }}>{wNum(stats.tonnageKg)}</T>
+                <T w="sb" className="text-primary-foreground">{t("home.lifted", { unit: wUnit() })}</T>
               </View>
             )}
           </View>
@@ -86,8 +90,8 @@ export default function SessionsScreen() {
             </View>
           ) : null}
           <View className="mt-stack flex-row justify-between">
-            <T w="sb" className="text-[15px] text-primary-foreground">{order.length ? `Exercice ${position + 1} sur ${order.length}` : "Aucun exercice"}</T>
-            <T w="sb" className="text-[15px] text-primary-foreground">{`${stats.sets.length} ${stats.sets.length > 1 ? "séries" : "série"}`}</T>
+            <T w="sb" className="text-[15px] text-primary-foreground">{order.length ? t("home.exerciseOf", { n: position + 1, total: order.length }) : t("home.noExercise")}</T>
+            <T w="sb" className="text-[15px] text-primary-foreground">{tn("sets", stats.sets.length)}</T>
           </View>
         </Panel>
       </Pressable>
@@ -99,34 +103,37 @@ export default function SessionsScreen() {
       <View className="mb-inset min-h-[56px] flex-row items-center justify-between">
         <View className="flex-1">
           <T w="x" className="text-[28px] leading-[34px] text-primary" style={{ letterSpacing: -0.5 }}>Featness</T>
-          <T className="text-[15px] leading-[20px] text-muted-foreground">{`${weekdayLong(now.getDay())} ${now.getDate()}`}</T>
+          <T className="text-[15px] leading-[20px] text-muted-foreground">{`${prefs.name ? `${t("home.hello", { name: prefs.name })} · ` : ""}${weekdayLong(now.getDay())} ${now.getDate()}`}</T>
         </View>
-        <IconBtn sf="gearshape" md="settings" label="Données et profil" onPress={() => router.push("/settings")} />
+        <View className="flex-row gap-stack">
+          {prefs.ai ? <IconBtn sf="camera" md="photo_camera" tone="tonal" label={t("home.scan")} onPress={() => router.push("/scan")} /> : null}
+          <IconBtn sf="gearshape" md="settings" label={t("nav.settings")} onPress={() => router.push("/settings")} />
+        </View>
       </View>
 
       {open ? (
         live()
       ) : (
         <Panel tone="tonal">
-          <Eyebrow className="text-secondary-foreground">{next ? "Ton créneau habituel" : "Première séance"}</Eyebrow>
+          <Eyebrow className="text-secondary-foreground">{next ? t("home.usualSlot") : t("home.firstSession")}</Eyebrow>
           <T w="x" className="mt-inline text-[34px] leading-[40px] text-secondary-foreground" style={{ letterSpacing: -0.5 }}>
-            {next ? `${dayLabel(next, now)} ${clock(next)}` : "Quand tu veux"}
+            {next ? `${dayLabel(next, now)} ${clock(next)}` : t("home.whenever")}
           </T>
-          <Pill className="mt-inset" size="lg" label="Commencer" icon={{ sf: "play", md: "play_arrow" }} onPress={() => router.push("/session/new")} />
+          <Pill className="mt-inset" size="lg" label={t("common.start")} icon={{ sf: "play", md: "play_arrow" }} onPress={() => router.push("/session/new")} />
         </Panel>
       )}
 
       <Panel className="mt-item">
-        <Eyebrow>7 derniers jours</Eyebrow>
+        <Eyebrow>{t("home.thisWeek")}</Eyebrow>
         <View className="mt-inline flex-row items-end gap-inset">
           <View className="flex-1">
             <View className="flex-row items-baseline gap-inline">
-              <T w="x" className="text-[34px] leading-[40px]" style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.5 }}>{num(weekTotal)}</T>
-              <T w="m" className="text-[15px] text-muted-foreground">kg</T>
+              <T w="x" className="text-[34px] leading-[40px]" style={{ fontVariant: ["tabular-nums"], letterSpacing: -0.5 }}>{wNum(weekTotal)}</T>
+              <T w="m" className="text-[15px] text-muted-foreground">{wUnit()}</T>
             </View>
-            <T w="sb" className="text-[15px] leading-[20px] text-primary">{`${weekCount} ${weekCount > 1 ? "jours" : "jour"} à la salle`}</T>
+            <T w="sb" className="text-[15px] leading-[20px] text-primary">{goalReached ? t("home.goalReached") : t("home.goal", { done: weekCount, goal: prefs.weeklyGoal })}</T>
           </View>
-          <View className="h-[64px] flex-1 flex-row items-end gap-inline" accessibilityLabel={`Tonnage par jour sur sept jours, ${num(weekTotal)} kilos au total`}>
+          <View className="h-[64px] flex-1 flex-row items-end gap-inline" accessibilityLabel={t("home.weekA11y", { total: weight(weekTotal) })}>
             {week.map((d) => (
               <View key={d.day.getTime()} className="flex-1 items-center gap-inline">
                 <View className={d.kg > 0 ? "w-full rounded-full bg-primary" : "w-full rounded-full bg-muted"} style={{ height: d.kg > 0 ? 8 + (d.kg / weekMax) * 36 : 8 }} />
@@ -144,7 +151,7 @@ export default function SessionsScreen() {
       return (
         <View className="mb-stack mt-group flex-row items-baseline justify-between">
           <T w="b" accessibilityRole="header" className="text-[22px] leading-[28px] capitalize">{monthLabel(item.date)}</T>
-          <T w="m" className="text-[15px] text-muted-foreground">{`${item.count} ${item.count > 1 ? "séances" : "séance"} · ${tonnes(item.kg)}`}</T>
+          <T w="m" className="text-[15px] text-muted-foreground">{`${tn("sessions", item.count)} · ${bigWeight(item.kg)}`}</T>
         </View>
       );
     }
@@ -152,15 +159,15 @@ export default function SessionsScreen() {
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Séance, ${dayLabel(start, now)}, ${tonnes(item.kg)}`}
+        accessibilityLabel={t("home.sessionA11y", { day: dayLabel(start, now), weight: bigWeight(item.kg) })}
         onPress={() => router.push(`/session/${item.session.id}`)}
         className="mb-stack min-h-[84px] flex-row items-center gap-item rounded-card bg-card p-item active:opacity-80"
       >
         <DateTile date={start.getDate()} weekday={weekdayShort(start.getDay())} />
         <View className="flex-1">
-          <T w="b" numberOfLines={1}>{item.muscles.length ? item.muscles.join(" · ") : "Séance"}</T>
+          <T w="b" numberOfLines={1}>{item.muscles.length ? item.muscles.join(" · ") : t("common.session")}</T>
           <T className="text-[15px] leading-[20px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>
-            {`${minutesLabel(item.minutes)} · ${item.setCount} séries · ${tonnes(item.kg)}`}
+            {t("home.line", { duration: minutesLabel(item.minutes), sets: tn("sets", item.setCount), weight: bigWeight(item.kg) })}
           </T>
           <T numberOfLines={1} className="text-[15px] leading-[20px] text-muted-foreground">{item.names.join(", ")}</T>
         </View>
@@ -177,18 +184,18 @@ export default function SessionsScreen() {
         contentContainerStyle={content}
         contentInsetAdjustmentBehavior="automatic"
         ListHeaderComponent={header}
-        ListEmptyComponent={<T className="mt-group text-muted-foreground">Tes séances terminées s'affichent ici, mois par mois, avec leur tonnage.</T>}
+        ListEmptyComponent={<T className="mt-group text-muted-foreground">{t("home.empty")}</T>}
         ListFooterComponent={
           isSample ? (
             <View className="mt-group flex-row items-center justify-between gap-item">
-              <T className="flex-1 text-[15px] text-muted-foreground">Données d'exemple</T>
-              <Pill variant="text" label="Effacer" onPress={clear} />
+              <T className="flex-1 text-[15px] text-muted-foreground">{t("home.samples")}</T>
+              <Pill variant="text" label={t("home.clear")} onPress={clear} />
             </View>
           ) : undefined
         }
         renderItem={({ item }) => row(item)}
       />
-      <TabActionFab action={tabAction} />
+      <TabActionFab action={tabAction(t("nav.newSession"))} />
     </View>
   );
 }

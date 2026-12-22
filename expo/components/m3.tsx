@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { type ColorValue, Pressable, Text, TextInput, type TextInputProps, type TextProps, View } from "react-native";
 
 import { tick } from "@/lib/haptics";
+import { t } from "@/lib/i18n";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -236,7 +237,7 @@ export function Scale({ label, value, onChange }: { label: string; value: number
           <Pressable
             key={n}
             accessibilityRole="button"
-            accessibilityLabel={`${label} ${n} sur 5`}
+            accessibilityLabel={t("scale.a11y", { label, n })}
             accessibilityState={{ selected: n === value }}
             onPress={() => {
               tick();
@@ -267,4 +268,22 @@ export function Figure({ value, unit, label, size = 28, className }: { value: st
       {label ? <T className="text-[13px] leading-[18px] text-muted-foreground">{label}</T> : null}
     </View>
   );
+}
+
+/** Une ligne de réglage : son nom, une précision, et sa commande à droite ou dessous. */
+export function SettingRow({ label, detail, children, below }: { label: string; detail?: string; children?: ReactNode; below?: boolean }) {
+  return (
+    <View className={cn("min-h-[56px] gap-stack py-stack", !below && "flex-row items-center")}>
+      <View className={below ? undefined : "flex-1"}>
+        <T w="m">{label}</T>
+        {detail ? <T className="text-[15px] leading-[20px] text-muted-foreground">{detail}</T> : null}
+      </View>
+      {children}
+    </View>
+  );
+}
+
+/** Un groupe de réglages dans une même carte. */
+export function Group({ children, className }: { children: ReactNode; className?: string }) {
+  return <View className={cn("gap-stack rounded-card bg-card px-inset py-item", className)}>{children}</View>;
 }

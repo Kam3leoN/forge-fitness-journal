@@ -1,6 +1,7 @@
 // Ce que les écrans lisent dans les données : dérivé pur, calculé par le moteur.
 import type { Data, Exercise, Session, SetRow } from "./db/types";
 import { nextOverload, type OverloadTarget } from "./engine/overload";
+import { countInWeek, weekDays } from "./engine/week";
 import { computeRecords, density, detectNewRecords, type NewRecord, type Records, type SessionInput, tonnage } from "./engine/pr";
 
 type Sets = Pick<Data, "sets">;
@@ -82,18 +83,18 @@ export function sessionRecords(data: Pick<Data, "sets" | "sessions" | "exercises
   return out;
 }
 
-/** Tonnage des sept derniers jours, du plus ancien à aujourd'hui. */
-export function weekTonnage(data: Pick<Data, "sets" | "sessions">, now: Date): { day: Date; kg: number }[] {
-  const days: { day: Date; kg: number }[] = [];
-  for (let back = 6; back >= 0; back--) {
-    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
-    const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back + 1);
-    const ids = new Set(
-      data.sessions.filter((s) => new Date(s.startedAt) >= day && new Date(s.startedAt) < next).map((s) => s.id),
-    );
-    days.push({ day, kg: tonnage(data.sets.filter((s) => ids.has(s.sessionId))) });
-  }
-  return days;
+/** Tonnage de chaque jour de la semaine en cours, depuis le jour où elle commence. */
+export function weekTonnage(data: Pick<Data, "sets" | "sessions">, now: Date, first: 0 | 1): { day: Date; kg: number }[] {
+  return weekDays(now, first).map((day) => {
+    const next = new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1);
+    const ids = new Set(data.sessions.filter((s) => new Date(s.startedAt) >= day && new Date(s.startedAt) < next).map((s) => s.id));
+    return { day, kg: tonnage(data.sets.filter((s) => ids.has(s.sessionId))) };
+  });
+}
+
+/** Séances de la semaine en cours, celle d'aujourd'hui comprise même si elle n'est pas finie. */
+export function weekSessions(data: Pick<Data, "sessions">, now: Date, first: 0 | 1): number {
+  return countInWeek(data.sessions.map((s) => new Date(s.startedAt)), now, first);
 }
 
 /** Exercices du plus pratiqué au moins pratiqué. */
@@ -131,7 +132,7 @@ export function historyItems(data: Pick<Data, "sets" | "sessions" | "exercises">
       minutes: stats.minutes,
       setCount: stats.sets.length,
       muscles: [...new Set(exercises.map((e) => e?.muscle ?? "").filter(Boolean))],
-      names: exercises.map((e) => e?.name ?? "Exercice"),
+      names: exercises.map((e) => e?.name ?? ""),
     });
   }
   return out;

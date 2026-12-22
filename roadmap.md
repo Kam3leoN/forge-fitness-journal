@@ -1,4 +1,3 @@
 # Featness — en cours
-- [ ] Enregistrement SQLite fiable sur Android (écritures en file, reprise après redémarrage, vérification sur émulateur)
-- [ ] Ergonomie inspirée de Trainable sur toutes les pages (boutons, en-têtes, cartes, écran de séance)
-- [ ] Accueil au premier lancement avec profil et autorisations
+- [ ] Fréquence cardiaque Health Connect, empreinte, clé d'IA chiffrée et prise de photo : à vérifier sur un téléphone une fois l'application Android reconstruite avec ces modules
+- [ ] Options de Trainable non reprises : programmes et routines, pourcentages de 1RM, thèmes personnalisés, sauvegarde Nextcloud, IA sur l'appareil (Gemma)

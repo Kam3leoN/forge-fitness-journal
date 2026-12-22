@@ -9,23 +9,40 @@ import { useToast, useToastClearance } from "@/components/ui/Toast";
 import { dayKey } from "@/lib/db/seed";
 import { deleteSession, newId, put, remove, setSetting, useData } from "@/lib/db/store";
 import type { Exercise, Session, SetRow } from "@/lib/db/types";
+import { heartSummary } from "@/lib/engine/heart";
 import { nextOverload, type OverloadTarget } from "@/lib/engine/overload";
+import { platesPerSide } from "@/lib/engine/plates";
 import { setTonnage, tonnage } from "@/lib/engine/pr";
 import { adaptiveRest } from "@/lib/engine/rest";
-import { clock, dayLabel, num, parseNum } from "@/lib/format";
+import { stepFor } from "@/lib/engine/units";
+import { clock, dayLabel, minutesLabel, mmss, num, parseNum, typedKg, weight, wNum, wUnit } from "@/lib/format";
 import { success, tick } from "@/lib/haptics";
+import { readHeart } from "@/lib/health";
+import { t } from "@/lib/i18n";
+import { useScreenOn } from "@/lib/keepAwake";
+import { loadout, usePrefs } from "@/lib/prefs";
 import { shiftRest, startRest, stopRest, useRestTimer } from "@/lib/restTimer";
 import { usePushedContent } from "@/lib/screen";
 import { exercisesByUse, overloadFor, sessionOrder, sessionRecords, sessionStats } from "@/lib/stats";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-const REASON = { debut: "", charge: "on monte la charge", reps: "une répétition de plus", allegement: "on allège pour repartir" };
-const RECORD = { "1rm": "1RM estimé", reps: "Charge record", tonnage: "Tonnage record", densite: "Densité record" };
+const reasonText = (target: OverloadTarget) => (target.reason === "debut" ? "" : t(`reason.${target.reason}`));
+const targetText = (target: OverloadTarget) => `${weight(target.weightKg)} × ${target.reps}`;
+const restText = mmss;
+const machineLine = (e: Exercise) => [e.seat && t("session.seat", { v: e.seat }), e.backrest && t("session.backrest", { v: e.backrest }), e.grip, e.range].filter(Boolean).join(" · ");
 
-const targetText = (t: OverloadTarget) => `${num(t.weightKg)} kg × ${t.reps}`;
-const restText = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
-const machineLine = (e: Exercise) => [e.seat && `siège ${e.seat}`, e.backrest && `dossier ${e.backrest}`, e.grip, e.range].filter(Boolean).join(" · ");
+/** Reads the session's heart rate from Health Connect and keeps its summary on the session. False when nothing was found. */
+async function saveHeart(session: Session, endedAt: string, maxHr: number): Promise<boolean> {
+  try {
+    const summary = heartSummary(await readHeart(session.startedAt, endedAt), maxHr);
+    if (!summary) return false;
+    put("sessions", { ...session, endedAt, avgHr: summary.avg, maxHr: summary.max, hrZones: JSON.stringify(summary.zoneSec) });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,8 +52,8 @@ export default function SessionScreen() {
   if (!session) {
     return (
       <View className="flex-1 items-center justify-center gap-item bg-background p-margin">
-        <T className="text-center text-muted-foreground">Cette séance n'existe plus.</T>
-        <Pill label="Retour aux séances" onPress={() => router.replace("/")} />
+        <T className="text-center text-muted-foreground">{t("session.gone")}</T>
+        <Pill label={t("session.backHome")} onPress={() => router.replace("/")} />
       </View>
     );
   }
@@ -56,9 +73,9 @@ function useRemoveSession(session: Session, sets: SetRow[]) {
     deleteSession(session);
     router.back();
     toast.show({
-      message: "Séance supprimée",
+      message: t("session.deleted"),
       action: {
-        label: "Annuler",
+        label: t("common.undo"),
         onPress: () => {
           put("sessions", session);
           for (const row of sets) put("sets", row);
@@ -76,29 +93,29 @@ function StatStrip({ session, live }: { session: Session; live: boolean }) {
     // Pendant la séance, les chiffres tiennent sur une ligne : la place est pour les séries.
     return (
       <View className="flex-row items-end gap-inset rounded-card bg-card px-inset py-item">
-        <Figure className="flex-1" value={num(stats.tonnageKg)} unit="kg" label="tonnage" size={22} />
+        <Figure className="flex-1" value={wNum(stats.tonnageKg)} unit={wUnit()} label={t("session.tonnage")} size={22} />
         <View>
           <LiveTime date={new Date(session.startedAt)} format="timer" size={22} weight="heavy" />
-          <T className="text-[13px] leading-[18px] text-muted-foreground">durée</T>
+          <T className="text-[13px] leading-[18px] text-muted-foreground">{t("session.duration")}</T>
         </View>
-        <Figure value={stats.avgRestSec ? restText(stats.avgRestSec) : "–"} label="repos moyen" size={22} />
+        <Figure value={stats.avgRestSec ? restText(stats.avgRestSec) : "–"} label={t("session.avgRest")} size={22} />
       </View>
     );
   }
   return (
     <Panel>
-      <Eyebrow>Tonnage de la séance</Eyebrow>
+      <Eyebrow>{t("session.totalTonnage")}</Eyebrow>
       <View className="flex-row items-baseline gap-inline">
-        <T w="x" className="text-[44px] leading-[52px]" style={{ letterSpacing: -1, fontVariant: ["tabular-nums"] }}>{num(stats.tonnageKg)}</T>
-        <T w="sb" className="text-muted-foreground">kg</T>
+        <T w="x" className="text-[44px] leading-[52px]" style={{ letterSpacing: -1, fontVariant: ["tabular-nums"] }}>{wNum(stats.tonnageKg)}</T>
+        <T w="sb" className="text-muted-foreground">{wUnit()}</T>
       </View>
       <View className="mt-stack flex-row gap-inset">
         <View className="flex-1">
           <Figure value={num(Math.round(stats.minutes))} unit="min" size={22} />
-          <T className="text-[13px] leading-[18px] text-muted-foreground">durée</T>
+          <T className="text-[13px] leading-[18px] text-muted-foreground">{t("session.duration")}</T>
         </View>
-        <Figure className="flex-1" value={num(stats.density)} unit="kg/min" label="densité" size={22} />
-        <Figure className="flex-1" value={stats.avgRestSec ? restText(stats.avgRestSec) : "–"} label="repos moyen" size={22} />
+        <Figure className="flex-1" value={wNum(stats.density)} unit={`${wUnit()}/min`} label={t("session.density")} size={22} />
+        <Figure className="flex-1" value={stats.avgRestSec ? restText(stats.avgRestSec) : "–"} label={t("session.avgRest")} size={22} />
       </View>
     </Panel>
   );
@@ -112,10 +129,13 @@ function SetLine({ index, row, onDelete }: { index: number; row: SetRow; onDelet
       <View className="h-[40px] w-[40px] items-center justify-center rounded-full bg-secondary-foreground/10">
         <T w="b" className="text-secondary-foreground">{String(index + 1)}</T>
       </View>
-      <T w="b" className="flex-1 text-[20px] leading-[26px] text-secondary-foreground" style={{ fontVariant: ["tabular-nums"] }}>{`${num(row.weightKg)} kg × ${row.reps}`}</T>
-      <T w="m" className="text-[15px] text-secondary-foreground" style={{ fontVariant: ["tabular-nums"] }}>{`${num(setTonnage(row))} kg`}</T>
+      <T w="b" className="flex-1 text-[20px] leading-[26px] text-secondary-foreground" style={{ fontVariant: ["tabular-nums"] }}>{`${weight(row.weightKg)} × ${row.reps}`}</T>
+      <View className="items-end">
+        <T w="m" className="text-[15px] leading-[20px] text-secondary-foreground" style={{ fontVariant: ["tabular-nums"] }}>{weight(setTonnage(row))}</T>
+        {row.rpe ? <T className="text-[13px] leading-[18px] text-secondary-foreground">{`RPE ${num(row.rpe)}`}</T> : null}
+      </View>
       {onDelete ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={`Supprimer la série ${index + 1}`} onPress={onDelete} className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-secondary-foreground/10">
+        <Pressable accessibilityRole="button" accessibilityLabel={t("session.deleteSet", { n: index + 1 })} onPress={onDelete} className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-secondary-foreground/10">
           <Icon sf="xmark" md="close" size={20} color={c.secondaryForeground} />
         </Pressable>
       ) : (
@@ -130,7 +150,7 @@ function Stepper({ label, unit, value, onChange, onStep, keyboard }: { label: st
   const button = (dir: 1 | -1) => (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${label} ${dir > 0 ? "plus" : "moins"}`}
+      accessibilityLabel={t(dir > 0 ? "session.more" : "session.less", { label })}
       onPress={() => {
         tick();
         onStep(dir);
@@ -193,6 +213,9 @@ function Live({ session }: { session: Session }) {
   const toast = useToast();
   const c = useThemeColors();
   const rest = useRestTimer();
+  const prefs = usePrefs();
+  useScreenOn(prefs.keepAwake);
+  const unit = prefs.weightUnit;
   const stats = sessionStats(data, session, now);
   const removeSession = useRemoveSession(session, stats.sets);
 
@@ -206,17 +229,18 @@ function Live({ session }: { session: Session }) {
   });
   const position = Math.min(index, order.length);
   const exercise = data.exercises.find((e) => e.id === order[position]);
-  const nameAt = (i: number) => data.exercises.find((e) => e.id === order[i])?.name ?? "Exercice";
+  const nameAt = (i: number) => data.exercises.find((e) => e.id === order[i])?.name ?? t("common.exercise");
 
   const [inputs, setInputs] = useState<Record<string, { w: string; r: string }>>({});
   const [query, setQuery] = useState("");
+  const [rpe, setRpe] = useState<number | null>(null);
   const [panelHeight, setPanelHeight] = useState(0);
   useToastClearance(Math.max(0, panelHeight - insets.bottom));
 
   const sets = exercise ? stats.sets.filter((s) => s.exerciseId === exercise.id) : [];
   const target = exercise ? overloadFor(data, exercise, session.id) : null;
   const lastSet = sets[sets.length - 1];
-  const fallback = lastSet ? { w: num(lastSet.weightKg), r: String(lastSet.reps) } : target ? { w: num(target.weightKg), r: String(target.reps) } : { w: "", r: "" };
+  const fallback = lastSet ? { w: wNum(lastSet.weightKg), r: String(lastSet.reps) } : target ? { w: wNum(target.weightKg), r: String(target.reps) } : { w: "", r: "" };
   const input = (exercise && inputs[exercise.id]) || fallback;
   const setInput = (patch: Partial<{ w: string; r: string }>) => exercise && setInputs((old) => ({ ...old, [exercise.id]: { ...input, ...patch } }));
   const w = parseNum(input.w);
@@ -248,11 +272,13 @@ function Live({ session }: { session: Session }) {
     const previous = stats.sets[stats.sets.length - 1];
     const gap = previous ? Math.round((at.getTime() - new Date(previous.doneAt).getTime()) / 1000) : 0;
     put("sets", {
-      id: newId("set"), sessionId: session.id, exerciseId: exercise.id, reps: r, weightKg: w, doneAt: at.toISOString(),
+      id: newId("set"), sessionId: session.id, exerciseId: exercise.id, reps: r, weightKg: typedKg(w), doneAt: at.toISOString(), rpe: prefs.rpe ? rpe : null,
       // Au-delà d'un quart d'heure, ce n'est plus un repos entre deux séries.
       restSec: gap > 0 && gap <= 900 ? gap : 0,
     });
     success();
+    setRpe(null);
+    if (!prefs.restTimer) return;
     startRest(
       adaptiveRest({
         reps: r,
@@ -267,21 +293,33 @@ function Live({ session }: { session: Session }) {
 
   const deleteSet = (row: SetRow) => {
     remove("sets", row.id);
-    toast.show({ message: "Série supprimée", action: { label: "Annuler", onPress: () => put("sets", row) } });
+    toast.show({ message: t("session.setDeleted"), action: { label: t("common.undo"), onPress: () => put("sets", row) } });
   };
 
   const finish = () => {
     stopRest();
     remove("settings", draftKey);
-    put("sessions", { ...session, endedAt: new Date().toISOString() });
+    const endedAt = new Date().toISOString();
+    put("sessions", { ...session, endedAt });
     success();
+    if (prefs.heartRate) void saveHeart(session, endedAt, prefs.maxHr);
   };
 
   const step = (field: "w" | "r", dir: 1 | -1) => {
     if (!exercise) return;
-    if (field === "w") setInput({ w: num(Math.max(0, Math.round(((w ?? 0) + dir * exercise.incrementKg) * 100) / 100)) });
+    if (field === "w") setInput({ w: num(Math.max(0, Math.round(((w ?? 0) + dir * stepFor(exercise.incrementKg, unit)) * 100) / 100)) });
     else setInput({ r: String(Math.max(1, Math.round(r ?? 0) + dir)) });
   };
+
+  const load = loadout(prefs);
+  const plateLoad = prefs.plateCalc && exercise?.kind === "libre" && w !== null && w >= load.bar + 2 * Math.min(...load.plates, Infinity) ? platesPerSide(w, load.bar, load.plates) : null;
+  const plateLine = plateLoad
+    ? [
+        t("session.plates", { plates: plateLoad.perSide.map(num).join(" + ") }),
+        t("session.platesBar", { bar: `${num(load.bar)} ${unit}` }),
+        plateLoad.missing > 0 ? t("session.platesMissing", { missing: `${num(plateLoad.missing)} ${unit}` }) : "",
+      ].filter(Boolean).join(" · ")
+    : "";
 
   const q = query.trim().toLowerCase();
   const suggestions = exercisesByUse(data).filter((e) => !order.includes(e.id) && (q === "" || e.name.toLowerCase().includes(q))).slice(0, 8);
@@ -291,7 +329,7 @@ function Live({ session }: { session: Session }) {
   const header = (
     <View>
       <StatStrip session={session} live />
-      <View className="mt-inset flex-row items-center gap-stack" accessibilityLabel={exercise ? `Exercice ${position + 1} sur ${order.length}` : "Ajouter un exercice"}>
+      <View className="mt-inset flex-row items-center gap-stack" accessibilityLabel={exercise ? t("session.exerciseOf", { n: position + 1, total: order.length }) : t("session.addExercise")}>
         {order.map((id, i) => (
           <View key={id} className={cn("flex-1 rounded-full", i === position ? "h-[8px] bg-primary" : i < position ? "h-[6px] bg-primary/50" : "h-[6px] bg-muted")} />
         ))}
@@ -307,30 +345,30 @@ function Live({ session }: { session: Session }) {
               <T w="x" accessibilityRole="header" className="text-[28px] leading-[34px]" style={{ letterSpacing: -0.5 }}>{exercise.name}</T>
             </View>
             {sets.length === 0 ? (
-              <IconBtn sf="xmark" md="close" label={`Retirer ${exercise.name}`} onPress={() => setSetting(draftKey, added.filter((d) => d !== exercise.id).join(","))} />
+              <IconBtn sf="xmark" md="close" label={t("session.remove", { name: exercise.name })} onPress={() => setSetting(draftKey, added.filter((d) => d !== exercise.id).join(","))} />
             ) : null}
-            <IconBtn sf="slider.horizontal.3" md="tune" tone="tonal" label={`Réglages de ${exercise.name}`} onPress={() => router.push(`/exercise/${exercise.id}`)} />
+            <IconBtn sf="slider.horizontal.3" md="tune" tone="tonal" label={t("session.exerciseSettings", { name: exercise.name })} onPress={() => router.push(`/exercise/${exercise.id}`)} />
           </View>
           {settings ? <T className="mt-inline text-[15px] leading-[20px] text-muted-foreground">{settings}</T> : null}
-          {target ? (
+          {target && prefs.suggestions ? (
             <View className="mt-item flex-row items-center gap-stack rounded-[22px] bg-card px-inset py-item">
               <Icon sf="arrow.up" md="arrow_upward" size={20} color={c.primary} />
               <View className="flex-1">
-                <Eyebrow>Objectif</Eyebrow>
-                <T w="b" style={{ fontVariant: ["tabular-nums"] }}>{`${targetText(target)}${REASON[target.reason] ? ` · ${REASON[target.reason]}` : ""}`}</T>
+                <Eyebrow>{t("session.target")}</Eyebrow>
+                <T w="b" style={{ fontVariant: ["tabular-nums"] }}>{`${targetText(target)}${reasonText(target) ? ` · ${reasonText(target)}` : ""}`}</T>
               </View>
             </View>
           ) : null}
         </View>
       ) : (
         <View className="mt-inset">
-          <T w="x" accessibilityRole="header" className="text-[28px] leading-[34px]" style={{ letterSpacing: -0.5 }}>Ajouter un exercice</T>
+          <T w="x" accessibilityRole="header" className="text-[28px] leading-[34px]" style={{ letterSpacing: -0.5 }}>{t("session.addExercise")}</T>
           <Field
             className="mt-item"
-            label="Machine ou exercice"
+            label={t("session.fieldLabel")}
             value={query}
             onChangeText={setQuery}
-            placeholder="Tirage, presse, curl…"
+            placeholder={t("session.placeholder")}
             autoCorrect={false}
             returnKeyType="done"
             onSubmitEditing={() => {
@@ -342,7 +380,7 @@ function Live({ session }: { session: Session }) {
             {suggestions.map((e) => (
               <Chip key={e.id} label={e.name} onPress={() => addExercise(e.id)} />
             ))}
-            {q && !exact ? <Chip label={`Créer « ${query.trim()} »`} selected onPress={createExercise} /> : null}
+            {q && !exact ? <Chip label={t("session.create", { name: query.trim() })} selected onPress={createExercise} /> : null}
           </View>
         </View>
       )}
@@ -351,9 +389,9 @@ function Live({ session }: { session: Session }) {
 
   const footer = (
     <View className="mt-group gap-stack">
-      {exercise && sets.length === 0 ? <T className="mb-item text-muted-foreground">Règle la charge et les répétitions en bas, puis valide ta première série.</T> : null}
-      <Pill variant="tonal" label="Terminer la séance" icon={{ sf: "flag", md: "flag" }} onPress={finish} />
-      <Pill variant="text" label="Supprimer la séance" onPress={removeSession} />
+      {exercise && sets.length === 0 ? <T className="mb-item text-muted-foreground">{t("session.firstSetHint")}</T> : null}
+      <Pill variant="tonal" label={t("session.finish")} icon={{ sf: "flag", md: "flag" }} onPress={finish} />
+      <Pill variant="text" label={t("session.delete")} onPress={removeSession} />
     </View>
   );
 
@@ -387,33 +425,54 @@ function Live({ session }: { session: Session }) {
                 onEnd={() => {
                   success();
                   stopRest();
-                  toast.show({ message: "Repos terminé, à toi" });
+                  toast.show({ message: t("session.restDone") });
                 }}
               />
-              <Eyebrow className="text-accent-foreground">Repos</Eyebrow>
+              <Eyebrow className="text-accent-foreground">{t("home.rest")}</Eyebrow>
             </View>
-            <RestButton label="−15" onPress={() => shiftRest(rest, -15)} />
-            <RestButton label="+15" onPress={() => shiftRest(rest, 15)} />
-            <RestButton label="Passer" onPress={stopRest} />
+            <RestButton label={`−${prefs.restStep}`} onPress={() => shiftRest(rest, -prefs.restStep)} />
+            <RestButton label={`+${prefs.restStep}`} onPress={() => shiftRest(rest, prefs.restStep)} />
+            <RestButton label={t("session.skip")} onPress={stopRest} />
           </View>
         ) : null}
 
         {exercise ? (
           <>
             <View className="flex-row gap-item">
-              <Stepper label="Poids" unit="kg" value={input.w} onChange={(v) => setInput({ w: v })} onStep={(d) => step("w", d)} keyboard="decimal-pad" />
-              <Stepper label="Reps" value={input.r} onChange={(v) => setInput({ r: v })} onStep={(d) => step("r", d)} keyboard="number-pad" />
+              <Stepper label={t("session.weight")} unit={unit} value={input.w} onChange={(v) => setInput({ w: v })} onStep={(d) => step("w", d)} keyboard="decimal-pad" />
+              <Stepper label={t("session.reps")} value={input.r} onChange={(v) => setInput({ r: v })} onStep={(d) => step("r", d)} keyboard="number-pad" />
             </View>
-            <Pill size="lg" disabled={!valid} label={`Valider la série ${sets.length + 1}`} icon={{ sf: "checkmark", md: "check" }} onPress={logSet} />
+            {plateLine ? <T className="text-center text-[15px] leading-[20px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{plateLine}</T> : null}
+            {prefs.rpe ? (
+              <View className="flex-row items-center gap-stack">
+                <Eyebrow className="flex-1">{t("session.rpe")}</Eyebrow>
+                {[6, 7, 8, 9, 10].map((n) => (
+                  <Pressable
+                    key={n}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("session.rpeA11y", { n })}
+                    accessibilityState={{ selected: rpe === n }}
+                    onPress={() => {
+                      tick();
+                      setRpe(rpe === n ? null : n);
+                    }}
+                    className={cn("h-[44px] w-[44px] items-center justify-center rounded-full active:opacity-70", rpe === n ? "bg-primary" : "bg-muted")}
+                  >
+                    <T w="b" className={cn("text-[15px]", rpe === n ? "text-primary-foreground" : "text-foreground")}>{String(n)}</T>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+            <Pill size="lg" disabled={!valid} label={t("session.logSet", { n: sets.length + 1 })} icon={{ sf: "checkmark", md: "check" }} onPress={logSet} />
           </>
         ) : null}
 
         <View className="flex-row gap-stack">
-          {position > 0 ? <NavButton side="left" icon="back" eyebrow="Précédent" name={nameAt(position - 1)} onPress={() => setIndex(position - 1)} /> : <View className="flex-1" />}
+          {position > 0 ? <NavButton side="left" icon="back" eyebrow={t("session.previous")} name={nameAt(position - 1)} onPress={() => setIndex(position - 1)} /> : <View className="flex-1" />}
           {position < order.length - 1 ? (
-            <NavButton side="right" icon="next" eyebrow="Suivant" name={nameAt(position + 1)} onPress={() => setIndex(position + 1)} />
+            <NavButton side="right" icon="next" eyebrow={t("session.next")} name={nameAt(position + 1)} onPress={() => setIndex(position + 1)} />
           ) : position === order.length - 1 ? (
-            <NavButton side="right" icon="add" eyebrow="Ensuite" name="Ajouter un exercice" onPress={() => setIndex(order.length)} />
+            <NavButton side="right" icon="add" eyebrow={t("session.then")} name={t("session.addExercise")} onPress={() => setIndex(order.length)} />
           ) : (
             <View className="flex-1" />
           )}
@@ -425,7 +484,7 @@ function Live({ session }: { session: Session }) {
 
 function RestButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Repos ${label}`} onPress={onPress} className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-accent-foreground/10 px-3 active:bg-accent-foreground/20">
+    <Pressable accessibilityRole="button" accessibilityLabel={t("session.restA11y", { label })} onPress={onPress} className="min-h-[48px] min-w-[48px] items-center justify-center rounded-full bg-accent-foreground/10 px-3 active:bg-accent-foreground/20">
       <T w="b" className="text-[15px] text-accent-foreground">{label}</T>
     </Pressable>
   );
@@ -439,6 +498,10 @@ function Summary({ session }: { session: Session }) {
   const removeSession = useRemoveSession(session, stats.sets);
   const order = sessionOrder(stats.sets, []);
   const records = sessionRecords(data, session.id);
+  const prefs = usePrefs();
+  const [heart, setHeart] = useState<"idle" | "busy" | "none">("idle");
+  const zones: number[] = session.hrZones ? (JSON.parse(session.hrZones) as number[]) : [];
+  const zoneTotal = Math.max(1, zones.reduce((n, z) => n + z, 0));
 
   return (
     <FlatList
@@ -449,15 +512,51 @@ function Summary({ session }: { session: Session }) {
       contentContainerStyle={content}
       ListHeaderComponent={
         <View>
-          <Eyebrow className="text-primary">Bien joué</Eyebrow>
-          <T w="x" accessibilityRole="header" className="mb-inset text-[34px] uppercase leading-[40px]" style={{ letterSpacing: -0.5 }}>Séance terminée</T>
+          <Eyebrow className="text-primary">{t("session.wellDone")}</Eyebrow>
+          <T w="x" accessibilityRole="header" className="mb-inset text-[34px] uppercase leading-[40px]" style={{ letterSpacing: -0.5 }}>{t("session.finished")}</T>
           <StatStrip session={session} live={false} />
+          {session.avgHr && session.maxHr ? (
+            <Panel className="mt-item">
+              <Eyebrow>{t("heart.title")}</Eyebrow>
+              <View className="mt-inline flex-row gap-inset">
+                <Figure className="flex-1" value={String(session.avgHr)} unit={t("heart.bpm")} label={t("heart.avg")} size={28} />
+                <Figure className="flex-1" value={String(session.maxHr)} unit={t("heart.bpm")} label={t("heart.max")} size={28} />
+              </View>
+              <View className="mt-item gap-stack">
+                {zones.map((sec, i) => (
+                  <View key={i} className="flex-row items-center gap-stack" accessibilityLabel={`${t("heart.zone", { n: i + 1 })}, ${minutesLabel(sec / 60)}`}>
+                    <T className="w-[64px] text-[13px] leading-[18px] text-muted-foreground">{t("heart.zone", { n: i + 1 })}</T>
+                    <View className="h-[10px] flex-1 overflow-hidden rounded-full bg-muted">
+                      <View className="h-[10px] rounded-full bg-primary" style={{ width: `${(sec / zoneTotal) * 100}%`, opacity: 0.4 + i * 0.15 }} />
+                    </View>
+                    <T w="m" className="w-[56px] text-right text-[13px] leading-[18px]" style={{ fontVariant: ["tabular-nums"] }}>{minutesLabel(sec / 60)}</T>
+                  </View>
+                ))}
+              </View>
+            </Panel>
+          ) : prefs.heartRate && session.endedAt ? (
+            <Panel className="mt-item">
+              <Eyebrow>{t("heart.title")}</Eyebrow>
+              {heart === "none" ? <T accessibilityLiveRegion="polite" className="mt-inline text-muted-foreground">{t("heart.none")}</T> : null}
+              <Pill
+                className="mt-item self-start"
+                variant="tonal"
+                disabled={heart === "busy"}
+                label={heart === "busy" ? t("heart.reading") : t("heart.read")}
+                icon={{ sf: "heart", md: "favorite" }}
+                onPress={() => {
+                  setHeart("busy");
+                  void saveHeart(session, session.endedAt ?? "", prefs.maxHr).then((found) => setHeart(found ? "idle" : "none"));
+                }}
+              />
+            </Panel>
+          ) : null}
           {records.length > 0 ? (
             <View className="mt-item flex-row flex-wrap gap-stack">
               {records.map(({ exercise, record }) => (
                 <View key={`${exercise.id}-${record.kind}-${record.reps ?? 0}`} className="rounded-[22px] bg-accent px-inset py-item">
                   <T w="b" className="text-[15px] leading-[20px] text-accent-foreground">
-                    {`${RECORD[record.kind]}${record.reps ? ` sur ${record.reps} reps` : ""} · ${num(record.value)}`}
+                    {`${t(`record.${record.kind}`)}${record.reps ? t("record.atReps", { n: record.reps }) : ""} · ${wNum(record.value)}`}
                   </T>
                   <T className="text-[13px] leading-[18px] text-accent-foreground">{exercise.name}</T>
                 </View>
@@ -469,7 +568,7 @@ function Summary({ session }: { session: Session }) {
       ListFooterComponent={
         <View className="mt-group items-center gap-inset">
           <T w="x" className="text-[22px] text-primary" style={{ letterSpacing: -0.5 }}>Featness</T>
-          <Pill variant="danger" label="Supprimer la séance" onPress={removeSession} />
+          <Pill variant="danger" label={t("session.delete")} onPress={removeSession} />
         </View>
       }
       renderItem={({ item }) => {
@@ -479,17 +578,17 @@ function Summary({ session }: { session: Session }) {
         const after = nextOverload(sets, exercise);
         return (
           <View className="mt-group">
-            <Pressable accessibilityRole="button" accessibilityLabel={`${exercise.name}, records et réglages`} onPress={() => router.push(`/exercise/${exercise.id}`)} className="mb-item min-h-[48px] flex-row items-center gap-stack active:opacity-70">
+            <Pressable accessibilityRole="button" accessibilityLabel={t("session.rowA11y", { name: exercise.name })} onPress={() => router.push(`/exercise/${exercise.id}`)} className="mb-item min-h-[48px] flex-row items-center gap-stack active:opacity-70">
               <View className="flex-1">
                 {exercise.muscle ? <Eyebrow className="text-primary">{exercise.muscle}</Eyebrow> : null}
                 <T w="x" className="text-[22px] leading-[28px]">{exercise.name}</T>
               </View>
-              <T w="b" className="text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{`${num(tonnage(sets))} kg`}</T>
+              <T w="b" className="text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{weight(tonnage(sets))}</T>
             </Pressable>
             {sets.map((row, i) => (
               <SetLine key={row.id} index={i} row={row} />
             ))}
-            {after ? <T className="text-[15px] text-muted-foreground">{`Prochaine fois : ${targetText(after)}${REASON[after.reason] ? `, ${REASON[after.reason]}` : ""}`}</T> : null}
+            {after && prefs.suggestions ? <T className="text-[15px] text-muted-foreground">{`${t("session.nextTime", { target: targetText(after) })}${reasonText(after) ? `, ${reasonText(after)}` : ""}`}</T> : null}
           </View>
         );
       }}

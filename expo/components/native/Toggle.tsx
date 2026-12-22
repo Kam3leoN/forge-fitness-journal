@@ -18,6 +18,8 @@ export function Toggle({ label, detail, value, onChange, disabled, tint }: Toggl
         onValueChange={onChange}
         disabled={disabled}
         trackColor={{ true: tint ?? c.primary }}
+        // react-native-web draws a teal thumb unless told otherwise; the phone ignores this prop.
+        {...({ activeThumbColor: c.background } as object)}
       />
     </View>
   );

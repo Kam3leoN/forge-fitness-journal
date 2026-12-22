@@ -14,7 +14,7 @@ import { Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { colorScheme } from "nativewind";
 import { useEffect, useLayoutEffect } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { LovablePreviewErrorReporter } from "../components/lovable-preview-error-reporter";
@@ -22,12 +22,18 @@ import { isEmbeddedWeb, LovablePreviewSafeArea } from "../components/lovable-pre
 import { LovablePreviewTextSelection } from "../components/lovable-preview-text-selection";
 import { LovableSimulatorGuard } from "../components/lovable-simulator-guard";
 import { platformStackOptions } from "../components/native/stackOptions";
+import { LockScreen } from "../components/LockScreen";
 import { Onboarding } from "../components/Onboarding";
 import { OSBridge } from "../components/os/OSBridge";
 import { ExpandHost } from "../components/ui/ExpandCard";
 import { ReduceMotionSync, useEntranceReady } from "../lib/motion";
 import { initStore, useData } from "../lib/db/store";
+import { setHapticsEnabled } from "../lib/haptics";
+import { t } from "../lib/i18n";
+import { applyLocale } from "../lib/locale";
+import { lockNow, useLocked } from "../lib/lock";
 import { RestNotifier } from "../lib/notify";
+import { usePrefs } from "../lib/prefs";
 import { navigationThemes, useAppColorScheme, useThemeColors } from "../lib/theme";
 import { ToastHost, useToast } from "../components/ui/Toast";
 
@@ -72,6 +78,20 @@ export default function RootLayout() {
   const { ready, saveFailed, settings } = useData();
   const onboarded = settings.some((s) => s.id === "onboarded");
   const toast = useToast();
+  const prefs = usePrefs();
+  const locked = useLocked();
+  // Every screen below reads the language and units from here, so they are set before any of them draws.
+  applyLocale({ lang: prefs.lang, weightUnit: prefs.weightUnit, distanceUnit: prefs.distanceUnit });
+  setHapticsEnabled(prefs.haptics);
+
+  useEffect(() => {
+    if (!prefs.lock) return;
+    // Leaving the app locks it: the code is asked again on the way back.
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "background") lockNow();
+    });
+    return () => sub.remove();
+  }, [prefs.lock]);
   const [fontsLoaded, fontError] = useFonts({
     GoogleSansFlex_400Regular,
     GoogleSansFlex_500Medium,
@@ -85,7 +105,7 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    if (saveFailed) toast.show({ message: "L'enregistrement a échoué. Vérifie l'espace libre du téléphone.", duration: 8000 });
+    if (saveFailed) toast.show({ message: t("toast.saveFailed"), duration: 8000 });
   }, [saveFailed, toast]);
 
   useLayoutEffect(() => {
@@ -126,7 +146,11 @@ export default function RootLayout() {
                 <OSBridge />
                 <StatusBar style="auto" />
                 <RestNotifier />
-                {onboarded ? (
+                {!onboarded ? (
+                  <Onboarding />
+                ) : prefs.lock && locked ? (
+                  <LockScreen />
+                ) : (
                   <ExpandHost>
                     <Stack
                       screenOptions={{
@@ -135,17 +159,17 @@ export default function RootLayout() {
                       }}
                     >
                       <Stack.Screen name="(tabs)" />
-                      <Stack.Screen name="session/new" options={{ ...pushed, title: "Nouvelle séance" }} />
-                      <Stack.Screen name="session/[id]" options={{ ...pushed, title: "Séance" }} />
-                      <Stack.Screen name="exercise/[id]" options={{ ...pushed, title: "Exercice" }} />
-                      <Stack.Screen name="body" options={{ ...pushed, title: "Mesures" }} />
-                      <Stack.Screen name="sleep" options={{ ...pushed, title: "Sommeil" }} />
-                      <Stack.Screen name="recovery" options={{ ...pushed, title: "Récupération" }} />
-                      <Stack.Screen name="settings" options={{ ...pushed, title: "Données et profil" }} />
+                      <Stack.Screen name="session/new" options={{ ...pushed, title: t("nav.newSession") }} />
+                      <Stack.Screen name="session/[id]" options={{ ...pushed, title: t("common.session") }} />
+                      <Stack.Screen name="exercise/[id]" options={{ ...pushed, title: t("common.exercise") }} />
+                      <Stack.Screen name="body" options={{ ...pushed, title: t("nav.body") }} />
+                      <Stack.Screen name="sleep" options={{ ...pushed, title: t("nav.sleep") }} />
+                      <Stack.Screen name="recovery" options={{ ...pushed, title: t("nav.recovery") }} />
+                      <Stack.Screen name="settings" options={{ ...pushed, title: t("nav.settings") }} />
+                      <Stack.Screen name="ai" options={{ ...pushed, title: t("nav.ai") }} />
+                      <Stack.Screen name="scan" options={{ ...pushed, title: t("nav.scan") }} />
                     </Stack>
                   </ExpandHost>
-                ) : (
-                  <Onboarding />
                 )}
                 <ToastHost />
               </ThemeProvider>

@@ -12,30 +12,61 @@ function exercise(id: string, name: string, kind: Exercise["kind"], muscle: stri
   };
 }
 
+type Lang = "en" | "fr";
+
+const CATALOG: [id: string, kind: Exercise["kind"], repMin: number, repMax: number, incrementKg: number, names: Record<Lang, [name: string, muscle: string]>][] = [
+  ["ex-couche", "libre", 6, 10, 2.5, { en: ["Bench press", "Chest"], fr: ["Développé couché", "Pectoraux"] }],
+  ["ex-squat", "libre", 5, 8, 5, { en: ["Barbell squat", "Quads"], fr: ["Squat barre", "Cuisses"] }],
+  ["ex-tirage", "machine", 8, 12, 5, { en: ["Lat pulldown", "Back"], fr: ["Tirage vertical", "Dos"] }],
+  ["ex-presse", "machine", 10, 15, 10, { en: ["Leg press", "Quads"], fr: ["Presse à cuisses", "Cuisses"] }],
+  ["ex-militaire", "libre", 6, 10, 2.5, { en: ["Overhead press", "Shoulders"], fr: ["Développé militaire", "Épaules"] }],
+  ["ex-rowing", "machine", 8, 12, 5, { en: ["Seated row", "Back"], fr: ["Rowing assis", "Dos"] }],
+  ["ex-curl", "libre", 10, 15, 1, { en: ["Dumbbell curl", "Biceps"], fr: ["Curl haltères", "Biceps"] }],
+  ["ex-legcurl", "machine", 10, 15, 5, { en: ["Seated leg curl", "Hamstrings"], fr: ["Leg curl assis", "Ischios"] }],
+  ["ex-triceps", "machine", 10, 15, 2.5, { en: ["Cable triceps pushdown", "Triceps"], fr: ["Extension triceps poulie", "Triceps"] }],
+  ["ex-souleve", "libre", 3, 6, 5, { en: ["Deadlift", "Back"], fr: ["Soulevé de terre", "Dos"] }],
+];
+
 /** Le catalogue de départ, gardé quand les exemples sont effacés. */
-export function catalog(): Exercise[] {
-  return [
-    exercise("ex-couche", "Développé couché", "libre", "Pectoraux", 6, 10, 2.5),
-    exercise("ex-squat", "Squat barre", "libre", "Cuisses", 5, 8, 5),
-    exercise("ex-tirage", "Tirage vertical", "machine", "Dos", 8, 12, 5),
-    exercise("ex-presse", "Presse à cuisses", "machine", "Cuisses", 10, 15, 10),
-    exercise("ex-militaire", "Développé militaire", "libre", "Épaules", 6, 10, 2.5),
-    exercise("ex-rowing", "Rowing assis", "machine", "Dos", 8, 12, 5),
-    exercise("ex-curl", "Curl haltères", "libre", "Biceps", 10, 15, 1),
-    exercise("ex-legcurl", "Leg curl assis", "machine", "Ischios", 10, 15, 5),
-    exercise("ex-triceps", "Extension triceps poulie", "machine", "Triceps", 10, 15, 2.5),
-    exercise("ex-souleve", "Soulevé de terre", "libre", "Dos", 3, 6, 5),
-  ];
+export function catalog(lang: Lang = "en"): Exercise[] {
+  return CATALOG.map(([id, kind, repMin, repMax, incrementKg, names]) => exercise(id, names[lang][0], kind, names[lang][1], repMin, repMax, incrementKg));
 }
 
+/** Un exercice du catalogue encore sous son nom d'origine passe dans la nouvelle langue ; un nom changé à la main reste. */
+export function relabel(exercises: Exercise[], from: Lang, to: Lang): Exercise[] {
+  const changed: Exercise[] = [];
+  for (const e of exercises) {
+    const names = CATALOG.find((c) => c[0] === e.id)?.[5];
+    if (!names) continue;
+    const name = e.name === names[from][0] ? names[to][0] : e.name;
+    const muscle = e.muscle === names[from][1] ? names[to][1] : e.muscle;
+    if (name !== e.name || muscle !== e.muscle) changed.push({ ...e, name, muscle });
+  }
+  return changed;
+}
+
+const SAMPLE_TEXT = {
+  en: {
+    grip: "Wide, overhand", range: "Down to the upper chest", machineNotes: "Thigh pad notch 3", seat: "Backrest notch 2", range2: "Knees at 90°",
+    bodyNotes: "Left knee sensitive when the feet are too low",
+    journal: [["Bar hang", "Lower back loose after 3 × 40 s"], ["Stretching", "Tight hamstrings after the leg press"], ["Walk", ""], ["Lying breathing", "Legs raised"], ["Foam roller", "Quads and lats"]],
+  },
+  fr: {
+    grip: "Large, pronation", range: "Jusqu'au haut du torse", machineNotes: "Cale-cuisses cran 3", seat: "Dossier cran 2", range2: "Genoux à 90°",
+    bodyNotes: "Genou gauche sensible si les pieds sont trop bas",
+    journal: [["Suspension à la barre", "Bas du dos relâché après 3 × 40 s"], ["Étirements", "Ischios raides après la presse"], ["Marche", ""], ["Respiration allongé", "Jambes surélevées"], ["Rouleau de massage", "Quadriceps et dorsaux"]],
+  },
+};
+
 /** Cinq semaines d'exemples, avec une séance en cours aujourd'hui. */
-export function sampleData(now: Date): Data {
+export function sampleData(now: Date, lang: Lang = "en"): Data {
   const data = emptyData();
-  data.exercises = catalog().map((e) =>
+  const text = SAMPLE_TEXT[lang];
+  data.exercises = catalog(lang).map((e) =>
     e.id === "ex-tirage"
-      ? { ...e, seat: "4", backrest: "", grip: "Large, pronation", range: "Jusqu'au haut du torse", machineNotes: "Cale-cuisses cran 3" }
+      ? { ...e, seat: "4", backrest: "", grip: text.grip, range: text.range, machineNotes: text.machineNotes }
       : e.id === "ex-presse"
-        ? { ...e, seat: "Dossier cran 2", backrest: "2", range: "Genoux à 90°", pain: 1, mobility: 4, bodyNotes: "Genou gauche sensible si les pieds sont trop bas" }
+        ? { ...e, seat: text.seat, backrest: "2", range: text.range2, pain: 1, mobility: 4, bodyNotes: text.bodyNotes }
         : e,
   );
   data.settings = [
@@ -112,17 +143,18 @@ export function sampleData(now: Date): Data {
     });
   });
 
-  const journal: [number, "recuperation" | "decompression", string, number, number, number, string][] = [
-    [1, "decompression", "Suspension à la barre", 5, 2, 4, "Bas du dos relâché après 3 × 40 s"],
-    [2, "recuperation", "Étirements", 15, 3, 3, "Ischios raides après la presse"],
-    [4, "recuperation", "Marche", 40, 1, 4, ""],
-    [6, "decompression", "Respiration allongé", 10, 2, 4, "Jambes surélevées"],
-    [8, "recuperation", "Rouleau de massage", 12, 3, 3, "Quadriceps et dorsaux"],
+  const journal: [number, "recuperation" | "decompression", number, number, number][] = [
+    [1, "decompression", 5, 2, 4],
+    [2, "recuperation", 15, 3, 3],
+    [4, "recuperation", 40, 1, 4],
+    [6, "decompression", 10, 2, 4],
+    [8, "recuperation", 12, 3, 3],
   ];
-  journal.forEach(([back, kind, activity, durationMin, soreness, energy, note], i) => {
+  journal.forEach(([back, kind, durationMin, soreness, energy], i) => {
+    const [activity, note] = text.journal[i];
     const day = new Date(today);
     day.setDate(day.getDate() - back);
-    data.recovery.push({ id: `r-${i}`, date: dayKey(day), kind, activity, durationMin, soreness, energy, note });
+    data.recovery.push({ id: `r-${i}`, date: dayKey(day), kind, activity, durationMin, soreness, energy, note, distanceKm: i === 2 ? 3.2 : null });
   });
   return data;
 }

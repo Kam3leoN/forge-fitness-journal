@@ -30,10 +30,30 @@
       "expo-image",
       "expo-font",
       "expo-sqlite",
-      "expo-sharing"
+      "expo-sharing",
+      "expo-secure-store",
+      "react-native-health-connect",
+      "./plugins/health-connect-delegate",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Featness reads the photo of a training sheet you choose, to turn it into exercises.",
+          "cameraPermission": "Featness uses the camera to photograph a training sheet and turn it into exercises.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Featness uses Face ID to unlock the app instead of your code."
+        }
+      ]
     ],
     "android": {
-      "package": "app.p7e657c756264493691111648f9aa095f"
+      "package": "app.p7e657c756264493691111648f9aa095f",
+      "permissions": [
+        "android.permission.health.READ_HEART_RATE"
+      ]
     }
   }
 }

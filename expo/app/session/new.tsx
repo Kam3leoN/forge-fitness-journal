@@ -7,6 +7,7 @@ import { DateField } from "@/components/native";
 import { newId, put, useData } from "@/lib/db/store";
 import { nextOccurrence, type Slot, usualSlots } from "@/lib/engine/time";
 import { clock, dayLabel, weekdayShort } from "@/lib/format";
+import { t } from "@/lib/i18n";
 import { usePushedContent } from "@/lib/screen";
 
 /** L'occurrence du créneau la plus proche de maintenant, passée ou à venir. */
@@ -43,13 +44,13 @@ export default function NewSession() {
         {`${dayLabel(when, now)} ${clock(when)}`}
       </T>
       <View className="mt-inset rounded-card bg-card px-inset py-stack">
-        <DateField label="Jour" value={when} onChange={setWhen} />
-        <DateField label="Heure" mode="time" value={when} onChange={setWhen} />
+        <DateField label={t("common.day")} value={when} onChange={setWhen} />
+        <DateField label={t("common.time")} mode="time" value={when} onChange={setWhen} />
       </View>
 
-      <SectionTitle>Tes créneaux</SectionTitle>
+      <SectionTitle>{t("new.slots")}</SectionTitle>
       <View className="flex-row flex-wrap gap-stack">
-        <Chip label="Maintenant" selected={when.getTime() === now.getTime()} onPress={() => setWhen(now)} />
+        <Chip label={t("new.now")} selected={when.getTime() === now.getTime()} onPress={() => setWhen(now)} />
         {slots.map((slot) => {
           const at = nearest(slot, now);
           return (
@@ -63,7 +64,7 @@ export default function NewSession() {
         })}
       </View>
 
-      <Pill className="mt-group" size="lg" label="Démarrer la séance" icon={{ sf: "play", md: "play_arrow" }} onPress={start} />
+      <Pill className="mt-group" size="lg" label={t("new.start")} icon={{ sf: "play", md: "play_arrow" }} onPress={start} />
     </ScrollView>
   );
 }
