@@ -553,7 +553,7 @@ export const en = {
   "onerm.empty": "Enter a weight and a number of reps.",
   "onerm.table": "Loads by percentage",
   "ai.enableDetail": "Reads a photo of a training sheet and turns it into exercises, on this phone",
-  "ai.onDevice": "The AI runs on the phone itself with a Gemma model, as in Trainable. No online service is used and no photo leaves the phone.",
+  "ai.onDevice": "The AI runs on the phone itself with a Gemma model. No online service is used and no photo leaves the phone.",
   "ai.engineMissing": "Not in this version of the app yet",
   "ai.engineMissingText": "The model engine arrives with the next build of the Android app. You can already choose your model here.",
   "ai.model": "Model",

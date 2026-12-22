@@ -381,7 +381,7 @@ describe("theme colors", () => {
     const normal = buildPalette(spec, false);
     expect(contrastRatio(high.primary, high.background)).toBeGreaterThan(contrastRatio(normal.primary, normal.background));
     expect(buildPalette({ ...spec, seed: "blue" }, false)).toEqual(normal);
-    // The app's own palette keeps Trainable's blue-violet whatever the source color.
+    // The app's own palette keeps its blue-violet whatever the source color.
     expect(buildPalette({ seed: "#386a20", variant: "featness", contrast: 1 }, false).primary).toBe("#3b55d0");
     expect(channels("#3b55d0")).toBe("59 85 208");
   });

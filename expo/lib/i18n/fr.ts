@@ -555,7 +555,7 @@ export const fr: Record<keyof typeof en, string> = {
   "onerm.empty": "Saisis un poids et un nombre de répétitions.",
   "onerm.table": "Charges par pourcentage",
   "ai.enableDetail": "Lit la photo d'une fiche d'entraînement et la transforme en exercices, sur ce téléphone",
-  "ai.onDevice": "L'IA tourne sur le téléphone lui-même avec un modèle Gemma, comme dans Trainable. Aucun service en ligne n'est utilisé et aucune photo ne quitte le téléphone.",
+  "ai.onDevice": "L'IA tourne sur le téléphone lui-même avec un modèle Gemma. Aucun service en ligne n'est utilisé et aucune photo ne quitte le téléphone.",
   "ai.engineMissing": "Pas encore dans cette version de l'application",
   "ai.engineMissingText": "Le moteur du modèle arrive avec la prochaine construction de l'application Android. Tu peux déjà choisir ton modèle ici.",
   "ai.model": "Modèle",

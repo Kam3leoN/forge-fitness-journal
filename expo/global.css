@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Featness : palette Material 3 bleu violine, la teinte de Trainable. lib/theme.ts en est le miroir hex. */
+/* Featness : palette Material 3 bleu violine. lib/theme.ts en est le miroir hex. */
 @layer base {
   :root {
     --background: 251 248 255;

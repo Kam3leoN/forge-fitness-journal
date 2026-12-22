@@ -1,4 +1,4 @@
-// The language model that runs on the phone itself (LiteRT-LM, as in Trainable): nothing is sent anywhere.
+// The language model that runs on the phone itself (LiteRT-LM): nothing is sent anywhere.
 import { TurboModuleRegistry } from "react-native";
 import type * as LiteRTModule from "react-native-litert-lm";
 

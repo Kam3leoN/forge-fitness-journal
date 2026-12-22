@@ -23,7 +23,7 @@ export const TOKENS = [
 export type Token = (typeof TOKENS)[number];
 export type Palette = Record<Token, string>;
 
-// Featness's own colors: tonal blue-violet surfaces, the tint of Trainable. global.css mirrors them as the default.
+// Featness's own colors: tonal blue-violet surfaces. global.css mirrors them as the default.
 const FEATNESS: Record<"light" | "dark", Palette> = {
   light: {
     background: "#fbf8ff", foreground: "#1a1b21", card: "#efedf7", cardForeground: "#1a1b21", primary: "#3b55d0", primaryForeground: "#ffffff",

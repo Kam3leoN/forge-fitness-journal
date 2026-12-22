@@ -4,4 +4,4 @@
 - [ ] Publication GitHub : à connecter par l'utilisateur dans les réglages du projet (Git) ; rien à faire côté code
 - [ ] Contenu des 32 programmes (exercices, séries, répétitions) écrit à partir des noms : à relire par l'utilisateur
 - [ ] Ironlog, non repris : course/vélo avec GPS et cartes, photos de progression, supersets, import Strong/Hevy, partage de plan par QR code, sauvegardes chiffrées planifiées, grades « Iron Ledger », carte du corps dessinée, modification d'une séance passée, widgets (non pris en charge)
-- [ ] Pages de Trainable non reprises : comparaison de séances, étiquettes du journal, réglages de notifications détaillés, tableau de bord web
+- [ ] Idées non reprises : comparaison de séances, étiquettes du journal, réglages de notifications détaillés, tableau de bord web

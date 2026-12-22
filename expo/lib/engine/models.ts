@@ -1,4 +1,4 @@
-// The language models that can run on the phone itself (LiteRT-LM bundles), as Trainable offers them.
+// The language models that can run on the phone itself (LiteRT-LM bundles).
 
 export interface LocalModel {
   id: string;
