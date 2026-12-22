@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 
-import { NumberField } from "@/components/forms";
+import { BirthFields, BirthTimeField, NumberField } from "@/components/forms";
 import { Field, Group, IconBtn, NavRow, Pill, SectionTitle, SettingRow, T } from "@/components/m3";
 import { SegmentedControl, Stepper, Toggle } from "@/components/native";
 import { NotificationPermissionCard } from "@/components/PermissionCard";
@@ -116,6 +116,9 @@ export default function SettingsScreen() {
         <SectionTitle>{t("settings.profile")}</SectionTitle>
         <View className="gap-stack">
           <Field label={t("profile.name")} value={get("name") ?? ""} onChangeText={(v) => setSetting("name", v)} autoCapitalize="words" autoComplete="given-name" />
+          <Field label={t("profile.lastName")} value={get("lastName") ?? ""} onChangeText={(v) => setSetting("lastName", v)} autoCapitalize="words" autoComplete="family-name" />
+          <BirthFields value={prefs.birthDate} onChange={(v) => setSetting("birthDate", v)} />
+          <BirthTimeField value={prefs.birthTime} onChange={(v) => setSetting("birthTime", v)} />
           <SegmentedControl
             options={[{ label: t("profile.man"), value: "H" }, { label: t("profile.woman"), value: "F" }]}
             value={get("sex") === "F" ? "F" : "H"}
@@ -132,6 +135,7 @@ export default function SettingsScreen() {
 
         <SectionTitle>{t("settings.tools")}</SectionTitle>
         <View className="gap-stack">
+          <NavRow icon={{ sf: "calendar", md: "calendar_month" }} label={t("nav.programs")} detail={t("more.programs")} onPress={() => router.push("/programs")} />
           <NavRow icon={{ sf: "list.bullet.clipboard", md: "assignment" }} label={t("nav.routines")} detail={t("routines.rowDetail")} onPress={() => router.push("/routines")} />
           <NavRow icon={{ sf: "function", md: "calculate" }} label={t("nav.onerm")} detail={t("onerm.rowDetail")} onPress={() => router.push("/onerm")} />
         </View>

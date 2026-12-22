@@ -95,7 +95,7 @@ export default function ExerciseScreen() {
         <View className="gap-stack">
           <Field label={t("exercise.name")} value={exercise.name} onChangeText={(name) => save({ name })} />
           <SegmentedControl
-            options={[{ label: t("exercise.machine"), value: "machine" }, { label: t("exercise.free"), value: "libre" }]}
+            options={[{ label: t("exercise.machine"), value: "machine" }, { label: t("exercise.free"), value: "libre" }, { label: t("exercise.body"), value: "corps" }]}
             value={exercise.kind}
             onChange={(kind) => save({ kind })}
           />

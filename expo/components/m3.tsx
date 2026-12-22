@@ -1,9 +1,10 @@
 // Les pièces Material 3 Expressive de Featness : formes pleines, surfaces tonales, Google Sans Flex.
 import { type AndroidSymbol, type SFSymbol, SymbolView } from "expo-symbols";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { type ColorValue, Pressable, Text, TextInput, type TextInputProps, type TextProps, View } from "react-native";
 
 import { tick } from "@/lib/haptics";
+import { bareInput } from "@/lib/input";
 import { t } from "@/lib/i18n";
 import { useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
@@ -17,6 +18,7 @@ const FAMILY = {
 } as const;
 
 export const font = FAMILY;
+export { bareInput };
 
 interface TProps extends TextProps {
   /** Graisse : r 400, m 500, sb 600, b 700, x 800. */
@@ -42,6 +44,8 @@ interface PillProps {
   icon?: { sf: SFSymbol; md: AndroidSymbol };
   disabled?: boolean;
   className?: string;
+  /** What a screen reader says, when the label shown is a short form. */
+  a11y?: string;
 }
 
 const pillFill = {
@@ -57,12 +61,13 @@ const pillText = {
   danger: "text-destructive",
 };
 
-export function Pill({ label, onPress, variant = "filled", size = "md", icon, disabled, className }: PillProps) {
+export function Pill({ label, onPress, variant = "filled", size = "md", icon, disabled, className, a11y }: PillProps) {
   const c = useThemeColors();
   const tint = { filled: c.primaryForeground, tonal: c.secondaryForeground, text: c.primary, danger: c.destructive }[variant];
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={a11y}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={() => {
@@ -78,7 +83,7 @@ export function Pill({ label, onPress, variant = "filled", size = "md", icon, di
       )}
     >
       {icon ? <Icon {...icon} size={size === "lg" ? 24 : 20} color={tint} /> : null}
-      <T w="b" className={cn(size === "lg" ? "text-[20px] leading-[26px]" : "text-[17px] leading-[22px]", pillText[variant])}>
+      <T w="b" numberOfLines={1} className={cn("shrink", size === "lg" ? "text-[20px] leading-[26px]" : "text-[17px] leading-[22px]", pillText[variant])}>
         {label}
       </T>
     </Pressable>
@@ -196,18 +201,29 @@ interface FieldProps extends TextInputProps {
   big?: boolean;
 }
 
-/** Champ rempli Material : le libellé au-dessus de la valeur, l'unité à droite sur la même ligne de base. */
-export function Field({ label, unit, className, big, ...props }: FieldProps) {
+/** Champ rempli Material : le libellé au-dessus de la valeur, l'unité à droite ; le contour prend la couleur principale quand on y écrit. */
+export function Field({ label, unit, className, big, onFocus, onBlur, style, ...props }: FieldProps) {
   const c = useThemeColors();
+  const [focused, setFocused] = useState(false);
   return (
-    <View className={cn("rounded-control bg-input px-inset pb-2 pt-2", className)}>
-      <T className="text-[13px] leading-[18px] text-muted-foreground">{label}</T>
+    <View className={cn("rounded-control border-2 bg-input px-inset pb-2 pt-2", focused ? "border-primary" : "border-transparent", className)}>
+      <T className={cn("text-[13px] leading-[18px]", focused ? "text-primary" : "text-muted-foreground")}>{label}</T>
       <View className="flex-row items-baseline gap-inline">
         <TextInput
           accessibilityLabel={label}
+          placeholder="–"
           placeholderTextColor={c.mutedForeground}
+          selectionColor={c.primary}
           className={cn("min-h-[40px] flex-1 p-0 text-foreground", big ? "text-[28px]" : "text-[17px]")}
-          style={{ fontFamily: big ? FAMILY.b : FAMILY.m, fontVariant: ["tabular-nums"] }}
+          style={[{ fontFamily: big ? FAMILY.b : FAMILY.m, fontVariant: ["tabular-nums"] }, bareInput, style]}
+          onFocus={(e) => {
+            setFocused(true);
+            onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            onBlur?.(e);
+          }}
           {...props}
         />
         {unit ? <T className="text-[15px] text-muted-foreground">{unit}</T> : null}

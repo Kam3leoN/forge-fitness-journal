@@ -1,25 +1,27 @@
-import { Image } from "expo-image";
 import type { AndroidSymbol, SFSymbol } from "expo-symbols";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { NumberField, WeightField } from "@/components/forms";
+import { BirthFields, BirthTimeField, NumberField, WeightField } from "@/components/forms";
+import { Logo } from "@/components/Logo";
 import { Eyebrow, Field, Icon, Pill, T } from "@/components/m3";
 import { SegmentedControl, Toggle } from "@/components/native";
 import { HealthPermissionCard, NotificationPermissionCard } from "@/components/PermissionCard";
 import { dayKey } from "@/lib/db/seed";
 import { clearSamples, newId, put, setSetting } from "@/lib/db/store";
+import { PROGRAMS } from "@/lib/engine/programs";
 import { success, tick } from "@/lib/haptics";
 import { HealthConnect } from "@/lib/health";
-import { t } from "@/lib/i18n";
+import { t, tn } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
+import { followProgram, programText } from "@/lib/programs";
 import { readable } from "@/lib/layout";
 import { keyboardScrollProps } from "@/lib/motion";
 import { space, useThemeColors } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-const STEPS = 5;
+const STEPS = 6;
 
 function Point({ sf, md, title, text }: { sf: SFSymbol; md: AndroidSymbol; title: string; text: string }) {
   const c = useThemeColors();
@@ -36,7 +38,7 @@ function Point({ sf, md, title, text }: { sf: SFSymbol; md: AndroidSymbol; title
   );
 }
 
-function Choice({ title, text, selected, onPress }: { title: string; text: string; selected: boolean; onPress: () => void }) {
+function Choice({ title, text, selected, onPress, compact }: { title: string; text: string; selected: boolean; onPress: () => void; compact?: boolean }) {
   const c = useThemeColors();
   return (
     <Pressable
@@ -46,7 +48,7 @@ function Choice({ title, text, selected, onPress }: { title: string; text: strin
         tick();
         onPress();
       }}
-      className={cn("min-h-[84px] flex-row items-center gap-item rounded-card p-inset active:opacity-80", selected ? "bg-secondary" : "bg-card")}
+      className={cn("flex-row items-center gap-item rounded-card active:opacity-80", compact ? "min-h-[64px] px-inset py-stack" : "min-h-[84px] p-inset", selected ? "bg-secondary" : "bg-card")}
     >
       <View className="flex-1">
         <T w="b" className={selected ? "text-secondary-foreground" : "text-foreground"}>{title}</T>
@@ -62,6 +64,10 @@ export function Onboarding() {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [birth, setBirth] = useState("");
+  const [birthTime, setBirthTime] = useState("");
+  const [program, setProgram] = useState("");
   const [sex, setSex] = useState<"H" | "F">("H");
   const [sporty, setSporty] = useState(false);
   const [heightCm, setHeight] = useState<number | null>(null);
@@ -73,6 +79,10 @@ export function Onboarding() {
   const finish = async () => {
     if (!samples) await clearSamples();
     if (name.trim()) setSetting("name", name.trim());
+    if (lastName.trim()) setSetting("lastName", lastName.trim());
+    if (birth) setSetting("birthDate", birth);
+    if (birth && birthTime) setSetting("birthTime", birthTime);
+    if (program) followProgram(program);
     setSetting("sex", sex);
     setSetting("sporty", sporty ? "1" : "0");
     if (heightCm) setSetting("heightCm", String(heightCm));
@@ -105,7 +115,7 @@ export function Onboarding() {
         >
           {step === 0 ? (
             <View>
-              <Image source={require("../assets/icon.png")} style={{ width: 88, height: 88, borderRadius: 28 }} accessibilityLabel={t("ob.icon")} />
+              <Logo size={96} label={t("ob.icon")} />
               <T w="x" accessibilityRole="header" className="mt-inset text-[56px] leading-[64px] text-primary" style={{ letterSpacing: -1.5 }}>Featness</T>
               <T className="mt-stack text-[22px] leading-[28px]">{t("ob.tagline")}</T>
               <View className="mt-group gap-stack">
@@ -121,7 +131,14 @@ export function Onboarding() {
               <Eyebrow className="text-primary">{t("ob.step", { n: 2, total: STEPS })}</Eyebrow>
               <T w="x" accessibilityRole="header" className="text-[34px] leading-[40px]" style={{ letterSpacing: -0.5 }}>{t("ob.nameTitle")}</T>
               <T className="mt-stack text-muted-foreground">{t("ob.nameHint")}</T>
-              <Field className="mt-inset" big label={t("profile.name")} value={name} onChangeText={setName} autoCapitalize="words" autoComplete="given-name" returnKeyType="done" />
+              <Field className="mt-inset" big label={t("profile.name")} value={name} onChangeText={setName} autoCapitalize="words" autoComplete="given-name" returnKeyType="next" />
+              <Field className="mt-stack" label={t("profile.lastName")} value={lastName} onChangeText={setLastName} autoCapitalize="words" autoComplete="family-name" returnKeyType="next" />
+              <T w="b" accessibilityRole="header" className="mt-group text-[22px] leading-[28px]">{t("ob.birth")}</T>
+              <T className="mb-inset mt-inline text-muted-foreground">{t("ob.birthHint")}</T>
+              <BirthFields value={birth} onChange={setBirth} />
+              <View className="mt-stack">
+                <BirthTimeField value={birthTime} onChange={setBirthTime} />
+              </View>
               <T w="b" accessibilityRole="header" className="mt-group text-[22px] leading-[28px]">{t("ob.profile")}</T>
               <T className="mt-inline text-muted-foreground">{t("ob.profileHint")}</T>
               <View className="mt-inset gap-item">
@@ -167,6 +184,20 @@ export function Onboarding() {
           {step === 4 ? (
             <View>
               <Eyebrow className="text-primary">{t("ob.step", { n: 5, total: STEPS })}</Eyebrow>
+              <T w="x" accessibilityRole="header" className="text-[34px] leading-[40px]" style={{ letterSpacing: -0.5 }}>{t("ob.programTitle")}</T>
+              <T className="mt-stack text-muted-foreground">{t("ob.programHint")}</T>
+              <View className="mt-group gap-stack" accessibilityRole="radiogroup">
+                <Choice compact title={t("ob.programLater")} text={t("ob.programLaterText")} selected={program === ""} onPress={() => setProgram("")} />
+                {PROGRAMS.map((p) => (
+                  <Choice key={p.id} compact title={programText(p.name)} text={`${tn("days", p.days.length)} · ${t(`programs.level.${p.level}`)}`} selected={program === p.id} onPress={() => setProgram(p.id)} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {step === 5 ? (
+            <View>
+              <Eyebrow className="text-primary">{t("ob.step", { n: 6, total: STEPS })}</Eyebrow>
               <T w="x" accessibilityRole="header" className="text-[34px] leading-[40px]" style={{ letterSpacing: -0.5 }}>{t("ob.go")}</T>
               <T className="mt-stack text-muted-foreground">{t("ob.goHint")}</T>
               <View className="mt-group gap-stack" accessibilityRole="radiogroup">

@@ -1,6 +1,7 @@
 import type { Ref } from "react";
 import { TextInput, type TextInputInstance, type TextInputProps } from "react-native";
 
+import { bareInput } from "@/lib/input";
 import { cn } from "@/lib/utils";
 
 interface InputProps extends TextInputProps {
@@ -8,7 +9,7 @@ interface InputProps extends TextInputProps {
   ref?: Ref<TextInputInstance>;
 }
 
-export function Input({ className, ref, ...props }: InputProps) {
+export function Input({ className, ref, style, ...props }: InputProps) {
   return (
     <TextInput
       ref={ref}
@@ -16,6 +17,7 @@ export function Input({ className, ref, ...props }: InputProps) {
         "min-h-[44px] rounded-control bg-input px-4 py-3 text-base text-foreground placeholder:text-muted-foreground",
         className,
       )}
+      style={[bareInput, style]}
       {...props}
     />
   );

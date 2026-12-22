@@ -392,3 +392,144 @@ describe("theme colors", () => {
     expect(readPrefs([], "en-US")).toMatchObject({ themeMode: "system", themeSeed: "#3b55d0", themeVariant: "featness", themeContrast: 0, aiModel: "e2b" });
   });
 });
+
+import { ageOn, birthDate } from "./birth";
+import { CATALOG_IDS, catalog, relabel } from "./catalog";
+import { currentDay, dayAfter, parseItems, PROGRAMS } from "./programs";
+import { hoursNeeded, recoveryPct } from "./recovery";
+import { averageWork, counted, setTiming, warmupSets } from "./sets";
+import { exerciseHistory, muscleStates } from "../stats";
+
+describe("set timing", () => {
+  const at = (sec: number) => new Date(Date.UTC(2026, 0, 5, 18, 0, sec));
+  test("a started set is timed from start to log, and the rest ends at its start", () => {
+    expect(setTiming(at(120), at(165), at(0))).toEqual({ workSec: 45, restSec: 120 });
+  });
+  test("a set that was not started has no execution time and rests until it is logged", () => {
+    expect(setTiming(null, at(165), at(0))).toEqual({ workSec: 0, restSec: 165 });
+  });
+  test("a first set has no rest", () => {
+    expect(setTiming(at(0), at(30), null)).toEqual({ workSec: 30, restSec: 0 });
+  });
+  test("a timer left running over half an hour is ignored", () => {
+    expect(setTiming(at(0), at(1801), null).workSec).toBe(0);
+  });
+  test("a gap over a quarter of an hour is not a rest", () => {
+    expect(setTiming(null, at(901), at(0)).restSec).toBe(0);
+  });
+  test("the average counts only timed sets", () => {
+    expect(averageWork([{ workSec: 40 }, { workSec: 0 }, { workSec: null }, { workSec: 50 }])).toBe(45);
+    expect(averageWork([{}])).toBe(0);
+  });
+});
+
+describe("set kinds", () => {
+  test("warm-up sets do not count; drop and failure sets do", () => {
+    const sets = [{ kind: "warmup" }, { kind: "drop" }, { kind: "failure" }, { kind: null }, {}];
+    expect(counted(sets)).toHaveLength(4);
+  });
+  test("a warm-up set stays out of an exercise's history", () => {
+    const sessions = [{ id: "s", startedAt: "2026-01-05T18:00:00.000Z", endedAt: "2026-01-05T19:00:00.000Z", note: "" }];
+    const row = { sessionId: "s", exerciseId: "e", reps: 8, doneAt: "2026-01-05T18:10:00.000Z", restSec: 0 };
+    const sets = [{ ...row, id: "a", weightKg: 20, kind: "warmup" }, { ...row, id: "b", weightKg: 60 }];
+    expect(exerciseHistory({ sessions, sets }, "e")[0].sets.map((s) => s.weightKg)).toEqual([60]);
+  });
+  test("warm-up sets climb to the working load: 40, 60 and 80 % rounded to the plates", () => {
+    expect(warmupSets(100, 5, 20)).toEqual([{ weightKg: 40, reps: 8 }, { weightKg: 60, reps: 5 }, { weightKg: 80, reps: 3 }]);
+  });
+  test("a warm-up never goes under the empty bar nor repeats a load", () => {
+    expect(warmupSets(30, 5, 20)).toEqual([{ weightKg: 20, reps: 8 }, { weightKg: 25, reps: 3 }]);
+    expect(warmupSets(20, 5, 20)).toEqual([]);
+  });
+});
+
+describe("bodyweight progression", () => {
+  test("without a load to add, the target is one more repetition", () => {
+    expect(nextOverload([{ weightKg: 0, reps: 12 }, { weightKg: 0, reps: 10 }], { repMin: 8, repMax: 12, incrementKg: 0 })).toEqual({ weightKg: 0, reps: 11, reason: "reps" });
+  });
+});
+
+describe("muscle recovery", () => {
+  test("a light session needs two days, a heavy one up to four", () => {
+    expect(hoursNeeded(3)).toBe(48);
+    expect(hoursNeeded(9)).toBe(72);
+    expect(hoursNeeded(30)).toBe(96);
+  });
+  test("recovery grows with time and stops at 100", () => {
+    expect(recoveryPct(24, 3)).toBe(50);
+    expect(recoveryPct(36, 9)).toBe(50);
+    expect(recoveryPct(200, 9)).toBe(100);
+  });
+  test("the most tired muscle comes first, with its sets of the week", () => {
+    const now = new Date(2026, 0, 8, 12, 0);
+    const set = (id: string, exerciseId: string, hoursAgo: number, sessionId: string) => ({ id, sessionId, exerciseId, reps: 8, weightKg: 50, restSec: 0, doneAt: new Date(now.getTime() - hoursAgo * 3600000).toISOString() });
+    const exercises = catalog("en").filter((e) => e.id === "ex-couche" || e.id === "ex-squat");
+    const states = muscleStates({ exercises, sets: [set("a", "ex-couche", 12, "s2"), set("b", "ex-couche", 12, "s2"), set("c", "ex-squat", 60, "s1")] }, now, 1);
+    expect(states.map((s) => [s.muscle, s.pct, s.weekSets])).toEqual([["Chest", 25, 2], ["Quads", 100, 1]]);
+  });
+});
+
+describe("date of birth", () => {
+  const now = new Date(2026, 11, 22);
+  test("a real past day is kept as YYYY-MM-DD", () => {
+    expect(birthDate(7, 3, 1988, now)).toBe("1988-03-07");
+  });
+  test("a day that does not exist, a future day or a missing part is refused", () => {
+    expect(birthDate(31, 2, 1990, now)).toBeNull();
+    expect(birthDate(23, 12, 2026, now)).toBeNull();
+    expect(birthDate(1, null, 1990, now)).toBeNull();
+  });
+  test("the age counts full years: the birthday itself makes one more", () => {
+    expect(ageOn("1988-12-23", now)).toBe(37);
+    expect(ageOn("1988-12-22", now)).toBe(38);
+    expect(ageOn("", now)).toBeNull();
+  });
+  test("the highest heart rate follows the age until the user sets one", () => {
+    const birth = { id: "birthDate", value: "1986-12-22" };
+    expect(readPrefs([birth], "fr-FR", now).maxHr).toBe(180);
+    expect(readPrefs([birth, { id: "maxHr", value: "172" }], "fr-FR", now).maxHr).toBe(172);
+    expect(readPrefs([], "fr-FR", now).maxHr).toBe(190);
+  });
+});
+
+describe("program library", () => {
+  test("the 32 programs the user listed are there, each with the days its name gives", () => {
+    expect(PROGRAMS).toHaveLength(32);
+    const days = Object.fromEntries(PROGRAMS.map((p) => [p.name.en, p.days.length]));
+    expect(days["Aesthetic Split"]).toBe(4);
+    expect(days["Full Body Beginner (3x/week)"]).toBe(3);
+    expect(days["Push / Pull / Legs Classic (6x/week)"]).toBe(6);
+    expect(days["Powerbuilding 5-Day"]).toBe(5);
+    expect(days["3-Day Lift + 2-Day Cardio Plan"]).toBe(5);
+    expect(PROGRAMS.find((p) => p.id === "lift-3-cardio-2")?.days.filter((d) => d.cardio)).toHaveLength(2);
+  });
+  test("every exercise of every program is a built-in exercise, and every day has something to do", () => {
+    for (const program of PROGRAMS) {
+      for (const day of program.days) {
+        expect(day.cardio ? day.cardio.minutes > 0 : day.items.length >= 3).toBe(true);
+        for (const item of day.items) {
+          expect(CATALOG_IDS).toContain(item.exerciseId);
+          expect(item.sets > 0 && item.repMin > 0 && item.repMax >= item.repMin).toBe(true);
+        }
+      }
+    }
+    expect(new Set(PROGRAMS.map((p) => p.id)).size).toBe(32);
+    expect(new Set(CATALOG_IDS).size).toBe(CATALOG_IDS.length);
+  });
+  test("a day is written as exercise, sets and repetitions", () => {
+    expect(parseItems("couche 4x6-8, squat 3x5")).toEqual([
+      { exerciseId: "ex-couche", sets: 4, repMin: 6, repMax: 8 },
+      { exerciseId: "ex-squat", sets: 3, repMin: 5, repMax: 5 },
+    ]);
+  });
+  test("the rotation goes on to the next day and starts again after the last", () => {
+    expect(dayAfter(0, 4)).toBe(1);
+    expect(dayAfter(3, 4)).toBe(0);
+    expect(currentDay(7, 4)).toBe(0);
+    expect(currentDay(2, 4)).toBe(2);
+  });
+  test("built-in exercises change language unless renamed by hand", () => {
+    const mine = catalog("en").slice(0, 2).map((e, i) => (i === 1 ? { ...e, name: "My squat" } : e));
+    expect(relabel(mine, "en", "fr").map((e) => e.name)).toEqual(["Développé couché", "My squat"]);
+  });
+});

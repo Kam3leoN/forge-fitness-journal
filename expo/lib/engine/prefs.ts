@@ -1,4 +1,6 @@
 // The user's options, read from the settings table with a default for each.
+import { ageOn, maxHrAt } from "./birth";
+import { parseClock, formatClock } from "./time";
 import { DEFAULT_SEED, isHex, type SchemeVariant, VARIANTS } from "./scheme";
 import type { DistanceUnit, WeightUnit } from "./units";
 import type { WeekStartPref } from "./week";
@@ -7,6 +9,16 @@ export type Lang = "en" | "fr";
 
 export interface Prefs {
   name: string;
+  lastName: string;
+  /** "YYYY-MM-DD", or "" when not given. */
+  birthDate: string;
+  /** "HH:MM", or "" when not known. */
+  birthTime: string;
+  /** Full years, from the date of birth; null without one. */
+  age: number | null;
+  /** The program being followed, and the day of its rotation to do next. */
+  program: string;
+  programAt: number;
   langPref: "auto" | Lang;
   lang: Lang;
   weightUnit: WeightUnit;
@@ -48,7 +60,7 @@ export const ALL_PLATES = { kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5], lb: [45, 35
 
 const region = (locale: string) => /[-_]([A-Za-z]{2})\b/.exec(locale)?.[1]?.toUpperCase() ?? "";
 
-export function readPrefs(settings: { id: string; value: string }[], locale: string): Prefs {
+export function readPrefs(settings: { id: string; value: string }[], locale: string, now: Date = new Date()): Prefs {
   const map = new Map(settings.map((s) => [s.id, s.value]));
   const flag = (id: string, fallback: boolean) => (map.has(id) ? map.get(id) === "1" : fallback);
   const number = (id: string, fallback: number, min: number, max: number) => {
@@ -67,8 +79,17 @@ export function readPrefs(settings: { id: string; value: string }[], locale: str
   const platesLb = list("platesLb", ALL_PLATES.lb);
   const mode = map.get("themeMode");
   const contrast = Number(map.get("themeContrast"));
+  const birth = map.get("birthDate") ?? "";
+  const age = ageOn(birth, now);
+  const birthMinutes = parseClock(map.get("birthTime") ?? "");
   return {
     name: (map.get("name") ?? "").trim(),
+    lastName: (map.get("lastName") ?? "").trim(),
+    birthDate: age === null ? "" : birth,
+    birthTime: birthMinutes === null ? "" : formatClock(birthMinutes),
+    age,
+    program: map.get("program") ?? "",
+    programAt: Math.round(number("programAt", 0, 0, 30)),
     langPref,
     lang: langPref === "auto" ? (locale.toLowerCase().startsWith("fr") ? "fr" : "en") : langPref,
     weightUnit: map.get("weightUnit") === "lb" || map.get("weightUnit") === "kg" ? (map.get("weightUnit") as WeightUnit) : us ? "lb" : "kg",
@@ -86,7 +107,7 @@ export function readPrefs(settings: { id: string; value: string }[], locale: str
     rpe: flag("rpe", false),
     heartRate: flag("heartRate", false),
     healthSync: flag("healthSync", false),
-    maxHr: Math.round(number("maxHr", 190, 100, 240)),
+    maxHr: Math.round(number("maxHr", age === null ? 190 : Math.min(240, Math.max(100, maxHrAt(age))), 100, 240)),
     restTimer: flag("restTimer", true),
     restStep: Math.round(number("restStep", 15, 5, 120)),
     keepAwake: flag("keepAwake", false),

@@ -1,48 +1,18 @@
 import { sleepDuration } from "../engine/time";
+import { catalog as fullCatalog, relabel, STARTER_IDS } from "../engine/catalog";
 import { type Data, emptyData, type Exercise } from "./types";
 
 const iso = (d: Date) => d.toISOString();
 export const dayKey = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-function exercise(id: string, name: string, kind: Exercise["kind"], muscle: string, repMin: number, repMax: number, incrementKg: number, extra: Partial<Exercise> = {}): Exercise {
-  return {
-    id, name, kind, muscle, repMin, repMax, incrementKg, restSec: 0,
-    seat: "", backrest: "", grip: "", range: "", machineNotes: "", pain: 0, mobility: 3, bodyNotes: "", ...extra,
-  };
-}
-
 type Lang = "en" | "fr";
 
-const CATALOG: [id: string, kind: Exercise["kind"], repMin: number, repMax: number, incrementKg: number, names: Record<Lang, [name: string, muscle: string]>][] = [
-  ["ex-couche", "libre", 6, 10, 2.5, { en: ["Bench press", "Chest"], fr: ["Développé couché", "Pectoraux"] }],
-  ["ex-squat", "libre", 5, 8, 5, { en: ["Barbell squat", "Quads"], fr: ["Squat barre", "Cuisses"] }],
-  ["ex-tirage", "machine", 8, 12, 5, { en: ["Lat pulldown", "Back"], fr: ["Tirage vertical", "Dos"] }],
-  ["ex-presse", "machine", 10, 15, 10, { en: ["Leg press", "Quads"], fr: ["Presse à cuisses", "Cuisses"] }],
-  ["ex-militaire", "libre", 6, 10, 2.5, { en: ["Overhead press", "Shoulders"], fr: ["Développé militaire", "Épaules"] }],
-  ["ex-rowing", "machine", 8, 12, 5, { en: ["Seated row", "Back"], fr: ["Rowing assis", "Dos"] }],
-  ["ex-curl", "libre", 10, 15, 1, { en: ["Dumbbell curl", "Biceps"], fr: ["Curl haltères", "Biceps"] }],
-  ["ex-legcurl", "machine", 10, 15, 5, { en: ["Seated leg curl", "Hamstrings"], fr: ["Leg curl assis", "Ischios"] }],
-  ["ex-triceps", "machine", 10, 15, 2.5, { en: ["Cable triceps pushdown", "Triceps"], fr: ["Extension triceps poulie", "Triceps"] }],
-  ["ex-souleve", "libre", 3, 6, 5, { en: ["Deadlift", "Back"], fr: ["Soulevé de terre", "Dos"] }],
-];
+export { relabel };
 
 /** Le catalogue de départ, gardé quand les exemples sont effacés. */
 export function catalog(lang: Lang = "en"): Exercise[] {
-  return CATALOG.map(([id, kind, repMin, repMax, incrementKg, names]) => exercise(id, names[lang][0], kind, names[lang][1], repMin, repMax, incrementKg));
-}
-
-/** Un exercice du catalogue encore sous son nom d'origine passe dans la nouvelle langue ; un nom changé à la main reste. */
-export function relabel(exercises: Exercise[], from: Lang, to: Lang): Exercise[] {
-  const changed: Exercise[] = [];
-  for (const e of exercises) {
-    const names = CATALOG.find((c) => c[0] === e.id)?.[5];
-    if (!names) continue;
-    const name = e.name === names[from][0] ? names[to][0] : e.name;
-    const muscle = e.muscle === names[from][1] ? names[to][1] : e.muscle;
-    if (name !== e.name || muscle !== e.muscle) changed.push({ ...e, name, muscle });
-  }
-  return changed;
+  return fullCatalog(lang).filter((e) => STARTER_IDS.includes(e.id));
 }
 
 const SAMPLE_TEXT = {

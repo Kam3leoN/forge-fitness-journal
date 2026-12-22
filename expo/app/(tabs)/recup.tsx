@@ -11,7 +11,7 @@ import { dayLabel, distance, fromDayKey, isToday, mmss, weekdayShort } from "@/l
 import { t, tn } from "@/lib/i18n";
 import { usePrefs } from "@/lib/prefs";
 import { useTabContent } from "@/lib/screen";
-import { sessionStats } from "@/lib/stats";
+import { muscleStates, sessionStats } from "@/lib/stats";
 import { useThemeColors } from "@/lib/theme";
 
 export default function RecoveryScreen() {
@@ -21,7 +21,8 @@ export default function RecoveryScreen() {
   const toast = useToast();
   const c = useThemeColors();
   // Redraws the distances when the unit changes.
-  usePrefs();
+  const prefs = usePrefs();
+  const muscles = muscleStates(data, now, prefs.firstWeekday);
 
   const entries = [...data.recovery].sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
   const done = data.sessions.filter((s) => s.endedAt).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -80,6 +81,28 @@ export default function RecoveryScreen() {
               <Figure value={avgRest ? mmss(avgRest) : "–"} label={t("rec.setRest")} size={22} />
             </Panel>
           </View>
+          {muscles.length > 0 ? (
+            <>
+              <SectionTitle>{t("muscle.title")}</SectionTitle>
+              <Panel>
+                <T className="mb-item text-[15px] leading-[20px] text-muted-foreground">{t("muscle.hint")}</T>
+                <View className="gap-item">
+                  {muscles.map((m) => (
+                    <View key={m.muscle} accessibilityLabel={t("muscle.a11y", { muscle: m.muscle, pct: m.pct })}>
+                      <View className="flex-row items-baseline gap-stack">
+                        <T w="b" numberOfLines={1} className="flex-1">{m.muscle}</T>
+                        <T className="text-[13px] leading-[18px] text-muted-foreground">{tn("weekSets", m.weekSets)}</T>
+                        <T w="b" className={m.pct >= 100 ? "w-[52px] text-right text-primary" : "w-[52px] text-right"} style={{ fontVariant: ["tabular-nums"] }}>{`${m.pct} %`}</T>
+                      </View>
+                      <View className="mt-inline h-[8px] overflow-hidden rounded-full bg-muted">
+                        <View className={m.pct >= 100 ? "h-[8px] rounded-full bg-primary" : "h-[8px] rounded-full bg-accent-foreground"} style={{ width: `${Math.max(4, m.pct)}%` }} />
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              </Panel>
+            </>
+          ) : null}
           <SectionTitle action={<IconBtn sf="plus" md="add" tone="tonal" label={t("sleep.add")} onPress={() => router.push("/sleep")} />}>{t("sleep.title")}</SectionTitle>
           {last ? (
             <Panel>

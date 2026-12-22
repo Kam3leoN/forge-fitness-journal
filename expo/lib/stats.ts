@@ -1,7 +1,9 @@
 // Ce que les écrans lisent dans les données : dérivé pur, calculé par le moteur.
 import type { Data, Exercise, Session, SetRow } from "./db/types";
 import { nextOverload, type OverloadTarget } from "./engine/overload";
-import { countInWeek, weekDays } from "./engine/week";
+import { recoveryPct } from "./engine/recovery";
+import { averageWork, counted } from "./engine/sets";
+import { countInWeek, startOfWeek, weekDays } from "./engine/week";
 import { computeRecords, density, detectNewRecords, type NewRecord, type Records, type SessionInput, tonnage } from "./engine/pr";
 
 type Sets = Pick<Data, "sets">;
@@ -28,6 +30,7 @@ export function sessionStats(data: Sets, session: Session, now: Date) {
     minutes,
     density: density(kg, minutes),
     avgRestSec: rests.length ? Math.round(rests.reduce((n, s) => n + s.restSec, 0) / rests.length) : 0,
+    avgWorkSec: averageWork(sets),
   };
 }
 
@@ -46,7 +49,8 @@ export interface ExerciseSession extends SessionInput {
 /** Les séances où l'exercice a été fait, de la plus ancienne à la plus récente. */
 export function exerciseHistory(data: Pick<Data, "sets" | "sessions">, exerciseId: string): ExerciseSession[] {
   const bySession = new Map<string, SetRow[]>();
-  for (const s of data.sets) {
+  // Warm-up sets stay in the journal but out of records and targets.
+  for (const s of counted(data.sets)) {
     if (s.exerciseId !== exerciseId) continue;
     bySession.set(s.sessionId, [...(bySession.get(s.sessionId) ?? []), s]);
   }
@@ -158,4 +162,45 @@ export function oneRmTrend(data: Pick<Data, "sets" | "sessions">, exerciseId: st
 export function sessionOrder(sets: SetRow[], added: string[]): string[] {
   const done = [...new Set(sets.map((s) => s.exerciseId))].filter((id) => !added.includes(id));
   return [...done, ...added];
+}
+
+/** The sets of the last session where the exercise was done, other than `exceptSessionId`. */
+export function lastPerformance(data: Pick<Data, "sets" | "sessions">, exerciseId: string, exceptSessionId?: string): SetRow[] {
+  const history = exerciseHistory(data, exerciseId).filter((h) => h.sessionId !== exceptSessionId);
+  return (history[history.length - 1]?.sets ?? []) as SetRow[];
+}
+
+export interface MuscleState {
+  muscle: string;
+  /** Share recovered since it was last trained, 0 to 100. */
+  pct: number;
+  hoursSince: number;
+  /** Working sets since the week began. */
+  weekSets: number;
+}
+
+/** Every muscle trained in the last two weeks: how far it has recovered and its sets this week, the most tired first. */
+export function muscleStates(data: Pick<Data, "sets" | "exercises">, now: Date, first: 0 | 1): MuscleState[] {
+  const muscleOf = new Map(data.exercises.map((e) => [e.id, e.muscle.trim()]));
+  const weekStart = startOfWeek(now, first).getTime();
+  const byMuscle = new Map<string, SetRow[]>();
+  for (const s of counted(data.sets)) {
+    const muscle = muscleOf.get(s.exerciseId);
+    const at = new Date(s.doneAt).getTime();
+    if (!muscle || at > now.getTime() || now.getTime() - at > 14 * 86400000) continue;
+    byMuscle.set(muscle, [...(byMuscle.get(muscle) ?? []), s]);
+  }
+  const out: MuscleState[] = [];
+  for (const [muscle, sets] of byMuscle) {
+    const lastAt = Math.max(...sets.map((s) => new Date(s.doneAt).getTime()));
+    const lastSession = sets.find((s) => new Date(s.doneAt).getTime() === lastAt)?.sessionId;
+    const hoursSince = (now.getTime() - lastAt) / 3600000;
+    out.push({
+      muscle,
+      hoursSince,
+      pct: recoveryPct(hoursSince, sets.filter((s) => s.sessionId === lastSession).length),
+      weekSets: sets.filter((s) => new Date(s.doneAt).getTime() >= weekStart).length,
+    });
+  }
+  return out.sort((a, b) => a.pct - b.pct || a.muscle.localeCompare(b.muscle));
 }

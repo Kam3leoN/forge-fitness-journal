@@ -179,6 +179,8 @@ export default function RootLayout() {
                       <Stack.Screen name="bmi" options={{ ...pushed, title: t("nav.bmi") }} />
                       <Stack.Screen name="routines" options={{ ...pushed, title: t("nav.routines") }} />
                       <Stack.Screen name="routine/[id]" options={{ ...pushed, title: t("nav.routine") }} />
+                      <Stack.Screen name="programs" options={{ ...pushed, title: t("nav.programs") }} />
+                      <Stack.Screen name="program/[id]" options={{ ...pushed, title: t("nav.program") }} />
                       <Stack.Screen name="onerm" options={{ ...pushed, title: t("nav.onerm") }} />
                       <Stack.Screen name="scan" options={{ ...pushed, title: t("nav.scan") }} />
                     </Stack>

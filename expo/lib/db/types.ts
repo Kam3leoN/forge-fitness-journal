@@ -1,7 +1,8 @@
 export interface Exercise {
   id: string;
   name: string;
-  kind: "machine" | "libre";
+  /** "corps": bodyweight or bands, where a set may carry no load. */
+  kind: "machine" | "libre" | "corps";
   muscle: string;
   repMin: number;
   repMax: number;
@@ -44,6 +45,10 @@ export interface SetRow {
   restSec: number;
   /** Perceived effort, 6 to 10; null when not rated. */
   rpe?: number | null;
+  /** Seconds between "Start the set" and "Log the set"; 0 or null when the set was not timed. */
+  workSec?: number | null;
+  /** "warmup", "drop" or "failure"; empty for a plain working set. */
+  kind?: string | null;
 }
 
 export interface BodyEntry {
@@ -88,6 +93,9 @@ export interface Routine {
   name: string;
   note: string;
   createdAt: string;
+  /** The program this routine is a day of, and which day; empty for a routine the user made. */
+  program?: string | null;
+  position?: number | null;
 }
 
 export interface RoutineItem {
@@ -150,7 +158,7 @@ export const SCHEMA: { [T in TableName]: Record<keyof Required<Data[T][number]> 
     pain: "INTEGER", mobility: "INTEGER", bodyNotes: "TEXT",
   },
   sessions: { id: "TEXT", startedAt: "TEXT", endedAt: "TEXT", note: "TEXT", avgHr: "INTEGER", maxHr: "INTEGER", hrZones: "TEXT" },
-  sets: { id: "TEXT", sessionId: "TEXT", exerciseId: "TEXT", reps: "INTEGER", weightKg: "REAL", doneAt: "TEXT", restSec: "INTEGER", rpe: "REAL" },
+  sets: { id: "TEXT", sessionId: "TEXT", exerciseId: "TEXT", reps: "INTEGER", weightKg: "REAL", doneAt: "TEXT", restSec: "INTEGER", rpe: "REAL", workSec: "INTEGER", kind: "TEXT" },
   body: {
     id: "TEXT", date: "TEXT", weightKg: "REAL", neckCm: "REAL", chestCm: "REAL", armCm: "REAL", forearmCm: "REAL",
     wristCm: "REAL", waistCm: "REAL", hipsCm: "REAL", thighCm: "REAL", calfCm: "REAL",
@@ -160,7 +168,7 @@ export const SCHEMA: { [T in TableName]: Record<keyof Required<Data[T][number]> 
     id: "TEXT", date: "TEXT", kind: "TEXT", activity: "TEXT", durationMin: "INTEGER", soreness: "INTEGER",
     energy: "INTEGER", note: "TEXT", distanceKm: "REAL",
   },
-  routines: { id: "TEXT", name: "TEXT", note: "TEXT", createdAt: "TEXT" },
+  routines: { id: "TEXT", name: "TEXT", note: "TEXT", createdAt: "TEXT", program: "TEXT", position: "INTEGER" },
   routineItems: { id: "TEXT", routineId: "TEXT", exerciseId: "TEXT", position: "INTEGER", sets: "INTEGER", repMin: "INTEGER", repMax: "INTEGER", restSec: "INTEGER" },
   snapshots: { id: "TEXT", createdAt: "TEXT", payload: "TEXT" },
   settings: { id: "TEXT", value: "TEXT" },

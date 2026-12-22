@@ -26,6 +26,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { bareInput } from "@/lib/input";
 import { useMaterial } from "@/lib/material";
 import { symbolProps } from "@/lib/symbols";
 import { useThemeColors } from "@/lib/theme";
@@ -224,7 +225,7 @@ export function MaterialHeader({ options, route, back, navigation }: NativeStack
                   placeholder={search.placeholder ?? "Search"}
                   placeholderTextColor={m?.onSurfaceVariant ?? c.mutedForeground}
                   returnKeyType="search"
-                  style={[styles.searchInput, { color: m?.onSurface ?? c.foreground }]}
+                  style={[styles.searchInput, bareInput, { color: m?.onSurface ?? c.foreground }]}
                 />
                 {query ? (
                   <Pressable accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={12} onPress={cancelSearch}>
