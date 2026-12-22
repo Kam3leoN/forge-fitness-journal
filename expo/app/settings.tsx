@@ -3,10 +3,12 @@ import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 
 import { NumberField } from "@/components/forms";
 import { IconBtn, Pill, SectionTitle, T } from "@/components/m3";
+import { NotificationPermissionCard } from "@/components/PermissionCard";
 import { SegmentedControl, Toggle } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { clearSamples, exportable, getData, put, remove, replaceAll, restoreSnapshot, setSetting, takeSnapshot, useData } from "@/lib/db/store";
 import { dayKey } from "@/lib/db/seed";
+import type { Data } from "@/lib/db/types";
 import { fullJSON, setsCSV } from "@/lib/exportBuild";
 import { saveAndShare } from "@/lib/exportFile";
 import { clock, dayLabel } from "@/lib/format";
@@ -23,8 +25,8 @@ export default function SettingsScreen() {
   const isSample = get("sample") === "1";
 
   const backup = () => {
-    const { ready: _r, storage: _s, ...before } = getData();
-    return before;
+    const { ready: _r, storage: _s, saveFailed: _f, ...before } = getData();
+    return before as Data;
   };
 
   const share = async (kind: "json" | "csv") => {
@@ -54,10 +56,13 @@ export default function SettingsScreen() {
           <NumberField integer label="Taille" unit="cm" value={Number(get("heightCm")) || null} onCommit={(v) => setSetting("heightCm", v ? String(v) : "")} />
         </View>
 
+        <SectionTitle>Autorisations</SectionTitle>
+        <NotificationPermissionCard />
+
         <SectionTitle>Exporter</SectionTitle>
         <View className="flex-row gap-stack">
-          <Pill className="flex-1" label="JSON" icon={{ sf: "square.and.arrow.up", md: "share" }} onPress={() => void share("json")} />
-          <Pill className="flex-1" variant="tonal" label="CSV" icon={{ sf: "square.and.arrow.up", md: "share" }} onPress={() => void share("csv")} />
+          <Pill className="flex-1" size="lg" label="JSON" icon={{ sf: "square.and.arrow.up", md: "share" }} onPress={() => void share("json")} />
+          <Pill className="flex-1" size="lg" variant="tonal" label="CSV" icon={{ sf: "square.and.arrow.up", md: "share" }} onPress={() => void share("csv")} />
         </View>
         <T className="mt-stack text-[13px] leading-[18px] text-muted-foreground">Le JSON contient tout. Le CSV liste tes séries, une par ligne.</T>
         {failed ? <T className="mt-stack text-[15px] text-destructive">{failed}</T> : null}
@@ -100,7 +105,7 @@ export default function SettingsScreen() {
         <SectionTitle>Stockage</SectionTitle>
         <T className="text-muted-foreground">
           {data.storage === "sqlite"
-            ? "Tout est enregistré dans la base SQLite de ce téléphone. Rien ne sort sans ton export."
+            ? `Tout est enregistré dans la base SQLite de ce téléphone : ${data.sessions.length} séances, ${data.sets.length} séries, ${data.body.length} relevés de mesures, ${data.sleep.length} nuits et ${data.recovery.length} notes de récupération. Rien ne sort sans ton export.`
             : "La base SQLite n'est disponible que dans l'application installée. Ici, les données restent dans cet appareil, dans un stockage provisoire."}
         </T>
         {isSample ? (

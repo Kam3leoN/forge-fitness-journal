@@ -2,14 +2,14 @@ import { router, Stack, useLocalSearchParams } from "expo-router";
 import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 
 import { NumberField } from "@/components/forms";
-import { Field, Figure, Pill, Scale, SectionTitle, T } from "@/components/m3";
+import { Eyebrow, Field, InfoRow, Panel, Pill, Scale, SectionTitle, T } from "@/components/m3";
 import { SegmentedControl } from "@/components/native";
 import { put, useData } from "@/lib/db/store";
 import type { Exercise } from "@/lib/db/types";
-import { num } from "@/lib/format";
+import { dayLabel, num } from "@/lib/format";
 import { keyboardScrollProps } from "@/lib/motion";
 import { usePushedContent } from "@/lib/screen";
-import { exerciseRecords, overloadFor } from "@/lib/stats";
+import { exerciseHistory, exerciseRecords, heaviestSet, oneRmTrend, overloadFor } from "@/lib/stats";
 
 const REASON = { debut: "", charge: "Toutes tes séries ont atteint le haut de la fourchette : on monte la charge.", reps: "Même charge, une répétition de plus.", allegement: "Tu es passé sous la fourchette : on allège pour repartir proprement." };
 
@@ -31,6 +31,12 @@ export default function ExerciseScreen() {
   const save = (patch: Partial<Exercise>) => put("exercises", { ...exercise, ...patch });
   const records = exerciseRecords(data, exercise.id);
   const next = overloadFor(data, exercise);
+  const best = heaviestSet(records);
+  const history = exerciseHistory(data, exercise.id);
+  const trend = oneRmTrend(data, exercise.id).slice(-10);
+  const trendMax = Math.max(1, ...trend.map((t) => t.value));
+  const trendMin = Math.min(...trend.map((t) => t.value));
+  const setCount = history.reduce((n, h) => n + h.sets.length, 0);
   const byReps = Object.entries(records.bestByReps).map(([reps, best]) => ({ reps: Number(reps), ...best })).sort((a, b) => a.reps - b.reps);
 
   return (
@@ -38,35 +44,49 @@ export default function ExerciseScreen() {
       <Stack.Screen options={{ title: exercise.name }} />
       <ScrollView className="flex-1 bg-background" contentContainerStyle={content} contentInsetAdjustmentBehavior="automatic" {...keyboardScrollProps}>
         {next ? (
-          <View className="rounded-hero bg-secondary p-margin">
-            <T w="m" className="text-[15px] text-secondary-foreground">Prochaine surcharge</T>
-            <T w="x" className="text-[44px] leading-[52px] text-secondary-foreground" style={{ letterSpacing: -1, fontVariant: ["tabular-nums"] }}>
+          <Panel tone="primary">
+            <Eyebrow className="text-primary-foreground">Prochaine surcharge</Eyebrow>
+            <T w="x" className="text-[44px] leading-[52px] text-primary-foreground" style={{ letterSpacing: -1, fontVariant: ["tabular-nums"] }}>
               {`${num(next.weightKg)} kg × ${next.reps}`}
             </T>
-            <T className="text-[15px] leading-[20px] text-secondary-foreground">{REASON[next.reason]}</T>
-          </View>
+            <T className="text-[15px] leading-[20px] text-primary-foreground">{REASON[next.reason]}</T>
+          </Panel>
         ) : (
-          <T className="text-muted-foreground">Fais cet exercice une première fois : tes records et ta prochaine charge s'affichent ici.</T>
+          <Panel>
+            <T className="text-muted-foreground">Fais cet exercice une première fois : tes records et ta prochaine charge s'affichent ici.</T>
+          </Panel>
         )}
 
-        {records.best1RM > 0 ? (
-          <View>
-            <SectionTitle>Records</SectionTitle>
-            <View className="flex-row gap-inset">
-              <Figure className="flex-1" value={num(records.best1RM)} unit="kg" label="1RM estimé" />
-              <Figure className="flex-1" value={num(records.bestSessionTonnage)} unit="kg" label="meilleur tonnage" />
-              <Figure className="flex-1" value={num(records.bestDensity)} unit="kg/min" label="densité" />
-            </View>
-            <View className="mt-inset rounded-card bg-card px-inset">
-              {byReps.map((row, i) => (
-                <View key={row.reps} className={i > 0 ? "min-h-[48px] flex-row items-center border-t-hairline border-border" : "min-h-[48px] flex-row items-center"}>
-                  <T className="flex-1 text-muted-foreground">{`Sur ${row.reps} reps`}</T>
-                  <T w="sb" style={{ fontVariant: ["tabular-nums"] }}>{`${num(row.weightKg)} kg`}</T>
-                  <T className="w-[96px] text-right text-[15px] text-muted-foreground" style={{ fontVariant: ["tabular-nums"] }}>{`${num(row.tonnageKg)} kg`}</T>
-                </View>
+        {best ? (
+          <Panel className="mt-item">
+            <Eyebrow>Records</Eyebrow>
+            <InfoRow first label="Série la plus lourde" value={`${num(best.weightKg)} kg × ${best.reps}`} />
+            <InfoRow label="Meilleur 1RM estimé" value={`${num(records.best1RM)} kg`} />
+            <InfoRow label="Meilleur tonnage en séance" value={`${num(records.bestSessionTonnage)} kg`} />
+            <InfoRow label="Meilleure densité" value={`${num(records.bestDensity)} kg/min`} />
+            {byReps.map((row) => (
+              <InfoRow key={row.reps} label={`Meilleur sur ${row.reps} reps`} value={`${num(row.weightKg)} kg`} detail={`${num(row.tonnageKg)} kg de tonnage`} />
+            ))}
+            <T className="mt-stack text-[15px] leading-[20px] text-muted-foreground">
+              {`${history.length} ${history.length > 1 ? "séances" : "séance"} · ${setCount} séries · dernière ${dayLabel(new Date(history[history.length - 1].startedAt))}`}
+            </T>
+          </Panel>
+        ) : null}
+
+        {trend.length > 1 ? (
+          <Panel className="mt-item">
+            <Eyebrow>Progression du 1RM estimé</Eyebrow>
+            <T w="x" className="text-[28px] leading-[34px]" style={{ fontVariant: ["tabular-nums"] }}>{`${num(trend[trend.length - 1].value)} kg`}</T>
+            <View className="mt-item h-[96px] flex-row items-end gap-inline" accessibilityLabel={`1RM estimé sur les ${trend.length} dernières séances, de ${num(trend[0].value)} à ${num(trend[trend.length - 1].value)} kilos`}>
+              {trend.map((t) => (
+                <View key={t.startedAt} className="flex-1 rounded-full bg-primary" style={{ height: 16 + ((t.value - trendMin) / Math.max(1, trendMax - trendMin)) * 80 }} />
               ))}
             </View>
-          </View>
+            <View className="mt-stack flex-row justify-between">
+              <T className="text-[13px] text-muted-foreground">{dayLabel(new Date(trend[0].startedAt))}</T>
+              <T className="text-[13px] text-muted-foreground">{dayLabel(new Date(trend[trend.length - 1].startedAt))}</T>
+            </View>
+          </Panel>
         ) : null}
 
         <SectionTitle>Exercice</SectionTitle>

@@ -140,7 +140,7 @@ function Stepper({ label, unit, value, onChange, onStep, keyboard }: { label: st
           selectTextOnFocus
           placeholder="–"
           placeholderTextColor={c.mutedForeground}
-          className="min-h-[52px] flex-1 rounded-[18px] bg-input p-0 text-center text-[22px] text-foreground"
+          className="min-h-[52px] min-w-0 flex-1 rounded-[18px] bg-input p-0 text-center text-[22px] text-foreground"
           style={{ fontFamily: font.x, fontVariant: ["tabular-nums"] }}
         />
         {button(1)}

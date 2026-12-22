@@ -1,13 +1,13 @@
 import { router } from "expo-router";
 import { FlatList, Pressable, View } from "react-native";
 
-import { Figure, Icon, Pill, SectionTitle, T } from "@/components/m3";
+import { DateTile, Eyebrow, Figure, Icon, IconBtn, PageHeader, Panel, Pill, T } from "@/components/m3";
 import { useNow } from "@/components/native";
 import { useToast } from "@/components/ui/Toast";
 import { put, remove, useData } from "@/lib/db/store";
 import type { RecoveryEntry } from "@/lib/db/types";
 import { formatDuration } from "@/lib/engine/time";
-import { dayLabel, fromDayKey } from "@/lib/format";
+import { dayLabel, fromDayKey, weekdayShort } from "@/lib/format";
 import { useTabContent } from "@/lib/screen";
 import { sessionStats } from "@/lib/stats";
 import { useThemeColors } from "@/lib/theme";
@@ -43,47 +43,60 @@ export default function RecoveryScreen() {
       contentContainerStyle={content}
       contentInsetAdjustmentBehavior="automatic"
       ItemSeparatorComponent={() => <View className="h-stack" />}
-      ListEmptyComponent={<T className="text-muted-foreground">Étirements, suspension, marche : note ici ce qui t'aide à récupérer.</T>}
+      ListEmptyComponent={
+        <Panel>
+          <T className="text-muted-foreground">Étirements, suspension, marche : note ici ce qui t'aide à récupérer.</T>
+          <Pill className="mt-inset" label="Noter" icon={{ sf: "plus", md: "add" }} onPress={() => router.push("/recovery")} />
+        </Panel>
+      }
       ListHeaderComponent={
         <View>
-          <T w="x" accessibilityRole="header" className="text-[34px] leading-[41px]" style={{ letterSpacing: -0.5 }}>Récup</T>
-          <View className="mt-inset rounded-hero bg-secondary p-margin">
-            <T w="x" className="text-[44px] leading-[52px] text-secondary-foreground" style={{ letterSpacing: -1 }}>
+          <PageHeader
+            icon={{ sf: "moon.zzz", md: "bedtime" }}
+            eyebrow="Repos et décompression"
+            title="Récup"
+            action={<IconBtn sf="plus" md="add" tone="filled" label="Noter une récupération" onPress={() => router.push("/recovery")} />}
+          />
+          <Panel tone="tonal">
+            <Eyebrow className="text-secondary-foreground">Repos entre les séances</Eyebrow>
+            <T w="x" className="text-[34px] leading-[40px] text-secondary-foreground" style={{ letterSpacing: -0.5 }}>
               {training ? "Séance en cours" : restDays === null ? "Pas encore de séance" : restDays === 0 ? "Séance faite" : `${restDays} ${restDays > 1 ? "jours" : "jour"} de repos`}
             </T>
             <T className="text-[15px] leading-[20px] text-secondary-foreground">
               {lastSession ? `Dernière séance ${dayLabel(new Date(lastSession.startedAt), now)}` : "Ton repos entre les séances se compte ici"}
             </T>
+          </Panel>
+          <View className="mt-item flex-row gap-item">
+            <Panel className="flex-1">
+              <Figure value={lastNight ? formatDuration(lastNight.totalMin) : "–"} label="dernière nuit" size={22} />
+            </Panel>
+            <Panel className="flex-1">
+              <Figure value={avgRest ? `${Math.floor(avgRest / 60)} min ${String(avgRest % 60).padStart(2, "0")}` : "–"} label="repos entre séries" size={22} />
+            </Panel>
           </View>
-          <View className="mt-inset flex-row gap-inset">
-            <Figure className="flex-1" value={lastNight ? formatDuration(lastNight.totalMin) : "–"} label="dernière nuit" size={22} />
-            <Figure className="flex-1" value={avgRest ? `${Math.floor(avgRest / 60)} min ${String(avgRest % 60).padStart(2, "0")}` : "–"} label="repos moyen entre séries" size={22} />
-          </View>
-          <SectionTitle action={<Pill variant="tonal" label="Noter" icon={{ sf: "plus", md: "add" }} onPress={() => router.push("/recovery")} />}>Journal</SectionTitle>
+          <T w="b" accessibilityRole="header" className="mb-item mt-group text-[22px] leading-[28px]">Journal</T>
         </View>
       }
-      renderItem={({ item }) => (
-        <View className="flex-row items-start gap-item rounded-card bg-card px-inset py-item">
-          <View className="h-[48px] w-[48px] items-center justify-center rounded-full bg-secondary">
-            {item.kind === "decompression" ? (
-              <Icon sf="arrow.up.arrow.down" md="swap_vert" size={22} color={c.secondaryForeground} />
-            ) : (
-              <Icon sf="leaf" md="eco" size={22} color={c.secondaryForeground} />
-            )}
+      renderItem={({ item }) => {
+        const day = fromDayKey(item.date);
+        return (
+          <View className="flex-row items-start gap-item rounded-card bg-card p-item">
+            <DateTile date={day.getDate()} weekday={weekdayShort(day.getDay())} />
+            <View className="flex-1">
+              <View className="flex-row items-center gap-inline">
+                {item.kind === "decompression" ? <Icon sf="arrow.up.arrow.down" md="swap_vert" size={16} color={c.primary} /> : <Icon sf="leaf" md="eco" size={16} color={c.primary} />}
+                <Eyebrow className="text-primary">{item.kind === "decompression" ? "Décompression" : "Récupération"}</Eyebrow>
+              </View>
+              <T w="b">{item.activity}</T>
+              <T className="text-[15px] leading-[20px] text-muted-foreground">{`${item.durationMin} min · courbatures ${item.soreness}/5 · énergie ${item.energy}/5`}</T>
+              {item.note ? <T className="mt-inline text-[15px] leading-[20px]">{item.note}</T> : null}
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Supprimer ${item.activity}`} onPress={() => drop(item)} className="h-[48px] w-[48px] items-center justify-center rounded-full active:bg-muted">
+              <Icon sf="xmark" md="close" size={20} color={c.mutedForeground} />
+            </Pressable>
           </View>
-          <View className="flex-1">
-            <T w="sb">{item.activity}</T>
-            <T className="text-[15px] leading-[20px] text-muted-foreground">
-              {`${item.kind === "decompression" ? "Décompression" : "Récupération"}, ${item.durationMin} min, ${dayLabel(fromDayKey(item.date), now)}`}
-            </T>
-            <T className="text-[15px] leading-[20px] text-muted-foreground">{`Courbatures ${item.soreness}/5, énergie ${item.energy}/5`}</T>
-            {item.note ? <T className="mt-inline text-[15px] leading-[20px]">{item.note}</T> : null}
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Supprimer ${item.activity}`} hitSlop={12} onPress={() => drop(item)} className="active:opacity-60">
-            <Icon sf="xmark" md="close" size={20} color={c.mutedForeground} />
-          </Pressable>
-        </View>
-      )}
+        );
+      }}
     />
   );
 }

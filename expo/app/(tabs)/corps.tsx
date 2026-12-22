@@ -1,7 +1,7 @@
 import { router } from "expo-router";
 import { Pressable, ScrollView, View } from "react-native";
 
-import { Figure, Icon, Pill, SectionTitle, T } from "@/components/m3";
+import { Eyebrow, Figure, Icon, IconBtn, PageHeader, Panel, Pill, SectionTitle, T } from "@/components/m3";
 import { latest, MEASURES } from "@/lib/body";
 import { useData } from "@/lib/db/store";
 import { formatDuration } from "@/lib/engine/time";
@@ -31,24 +31,35 @@ export default function BodyScreen() {
 
   return (
     <ScrollView className="flex-1 bg-background" contentContainerStyle={content} contentInsetAdjustmentBehavior="automatic">
-      <T w="x" accessibilityRole="header" className="text-[34px] leading-[41px]" style={{ letterSpacing: -0.5 }}>Corps</T>
+      <PageHeader
+        icon={{ sf: "ruler", md: "straighten" }}
+        eyebrow="Tes mesures"
+        title="Corps"
+        action={<IconBtn sf="plus" md="add" tone="filled" label="Nouvelles mesures" onPress={() => router.push("/body")} />}
+      />
 
-      <View className="mt-inset flex-row items-end gap-inset">
-        <View className="flex-1">
-          <View className="flex-row items-baseline gap-inline">
-            <T w="x" className="text-[64px] leading-[76px]" style={{ letterSpacing: -2, fontVariant: ["tabular-nums"] }}>{weight.value === null ? "–" : num(weight.value)}</T>
-            <T w="sb" className="text-[22px] text-muted-foreground">kg</T>
+      <Panel>
+        <Eyebrow>Poids</Eyebrow>
+        <View className="flex-row items-end gap-inset">
+          <View className="flex-1">
+            <View className="flex-row items-baseline gap-inline">
+              <T w="x" className="text-[56px] leading-[66px]" style={{ letterSpacing: -1.5, fontVariant: ["tabular-nums"] }}>{weight.value === null ? "–" : num(weight.value)}</T>
+              <T w="sb" className="text-[22px] text-muted-foreground">kg</T>
+            </View>
+            <T className="text-[15px] leading-[20px] text-muted-foreground">
+              {lastBody ? `pesé ${dayLabel(fromDayKey(lastBody.date))}${delta(weight.value, weight.previous) ? `, ${delta(weight.value, weight.previous)} kg` : ""}` : "Ajoute ton poids pour suivre ta courbe"}
+            </T>
           </View>
-          <T className="text-[15px] text-muted-foreground">
-            {lastBody ? `pesé ${dayLabel(fromDayKey(lastBody.date))}${delta(weight.value, weight.previous) ? `, ${delta(weight.value, weight.previous)} kg` : ""}` : "Ajoute ton poids pour suivre ta courbe"}
-          </T>
+          {bmi ? <Figure className="items-end" value={num(bmi)} label="IMC" size={22} /> : null}
         </View>
-        {bmi ? <Figure className="items-end" value={num(bmi)} label="IMC" size={22} /> : null}
-      </View>
+      </Panel>
 
-      <Pressable accessibilityRole="button" accessibilityLabel="Modifier le profil" onPress={() => router.push("/settings")} className="mt-inset min-h-[52px] flex-row items-center gap-item rounded-card bg-card px-inset active:opacity-80">
-        <Icon sf="person" md="person" size={22} />
-        <T w="m" className="flex-1">{profile.length ? profile.join(", ") : "Renseigner ton profil"}</T>
+      <Pressable accessibilityRole="button" accessibilityLabel="Modifier le profil" onPress={() => router.push("/settings")} className="mt-item min-h-[64px] flex-row items-center gap-item rounded-card bg-card px-inset active:opacity-80">
+        <Icon sf="person" md="person" size={22} color={c.primary} />
+        <View className="flex-1">
+          <Eyebrow>Profil</Eyebrow>
+          <T w="b">{profile.length ? profile.join(", ") : "Renseigner ton profil"}</T>
+        </View>
         <Icon sf="chevron.right" md="chevron_right" size={18} color={c.mutedForeground} />
       </Pressable>
 
@@ -58,7 +69,7 @@ export default function BodyScreen() {
           const v = latest(data.body, m.key);
           const d = delta(v.value, v.previous);
           return (
-            <View key={m.key} className="min-h-[76px] grow basis-[30%] rounded-control bg-card px-item py-stack">
+            <View key={m.key} className="min-h-[84px] grow basis-[30%] rounded-[22px] bg-card px-item py-item">
               <T className="text-[13px] leading-[18px] text-muted-foreground">{m.label}</T>
               <View className="flex-row items-baseline gap-inline">
                 <T w="b" className="text-[22px] leading-[28px]" style={{ fontVariant: ["tabular-nums"] }}>{v.value === null ? "–" : num(v.value)}</T>
@@ -69,28 +80,32 @@ export default function BodyScreen() {
           );
         })}
       </View>
-      <Pill className="mt-inset" variant="tonal" label="Nouvelles mesures" icon={{ sf: "ruler", md: "straighten" }} onPress={() => router.push("/body")} />
 
-      <SectionTitle>Sommeil</SectionTitle>
+      <SectionTitle action={<IconBtn sf="plus" md="add" tone="tonal" label="Ajouter une nuit" onPress={() => router.push("/sleep")} />}>Sommeil</SectionTitle>
       {last ? (
-        <View className="flex-row items-end gap-inset">
-          <View className="flex-1">
-            <Figure value={formatDuration(last.totalMin)} size={34} />
-            <T className="text-[15px] text-muted-foreground">{`${last.bedTime} → ${last.wakeTime}, ${dayLabel(fromDayKey(last.date))}`}</T>
+        <Panel>
+          <Eyebrow>{`Nuit ${dayLabel(fromDayKey(last.date)) === "aujourd'hui" ? "dernière" : `de ${dayLabel(fromDayKey(last.date))}`}`}</Eyebrow>
+          <View className="flex-row items-end gap-inset">
+            <View className="flex-1">
+              <Figure value={formatDuration(last.totalMin)} size={34} />
+              <T className="text-[15px] text-muted-foreground">{`${last.bedTime} → ${last.wakeTime}`}</T>
+            </View>
+            <View className="h-[72px] flex-1 flex-row items-end gap-inline" accessibilityLabel="Durée des sept dernières nuits">
+              {nights.map((n) => (
+                <View key={n.id} className="flex-1 items-center gap-inline">
+                  <View className={n.totalMin >= 420 ? "w-full rounded-full bg-primary" : "w-full rounded-full bg-accent"} style={{ height: 8 + (n.totalMin / longest) * 44 }} />
+                  <T className="text-[11px] leading-[14px] text-muted-foreground">{weekdayShort(fromDayKey(n.date).getDay()).slice(0, 1).toUpperCase()}</T>
+                </View>
+              ))}
+            </View>
           </View>
-          <View className="h-[72px] flex-1 flex-row items-end gap-inline" accessibilityLabel="Durée des sept dernières nuits">
-            {nights.map((n) => (
-              <View key={n.id} className="flex-1 items-center gap-inline">
-                <View className={n.totalMin >= 420 ? "w-full rounded-full bg-primary" : "w-full rounded-full bg-accent"} style={{ height: 8 + (n.totalMin / longest) * 44 }} />
-                <T className="text-[11px] leading-[14px] text-muted-foreground">{weekdayShort(fromDayKey(n.date).getDay()).slice(0, 1).toUpperCase()}</T>
-              </View>
-            ))}
-          </View>
-        </View>
+        </Panel>
       ) : (
-        <T className="text-muted-foreground">Note ton coucher et ton lever : le temps de sommeil se calcule tout seul.</T>
+        <Panel>
+          <T className="text-muted-foreground">Note ton coucher et ton lever : le temps de sommeil se calcule tout seul.</T>
+          <Pill className="mt-inset" label="Ajouter une nuit" icon={{ sf: "moon.zzz", md: "bedtime" }} onPress={() => router.push("/sleep")} />
+        </Panel>
       )}
-      <Pill className="mt-inset" variant="tonal" label="Ajouter une nuit" icon={{ sf: "moon.zzz", md: "bedtime" }} onPress={() => router.push("/sleep")} />
     </ScrollView>
   );
 }
